@@ -2560,70 +2560,85 @@
     // se puede usar el micrófono del teclado del móvil en el cuadro de texto.
     // En Android el modo "continuo" repite frases y se corta en cada pausa.
     // Por eso se escucha de a una frase (continuous = false) y, al terminar
-    // cada una, se vuelve a arrancar solo hasta que se toca "parar" o pasan
-    // 15 s sin que se diga nada. Solo se agrega el texto definitivo de cada
-    // frase, así no queda repetido.
-    var escuchando = false, rec = null, acumulado = '', ultimoHabla = 0, errorFatal = false;
+    // cada una, se vuelve a arrancar sola. Solo se agrega el texto definitivo
+    // de cada frase, así no queda repetido.
+    // Se para (28/11/2026, Luciana: "no corta la grabación"): al tocar el
+    // botón (al momento, sin esperar al navegador), al tocar "Cargar datos"
+    // o cuando pasan SILENCIO_MS sin que se diga nada.
+    var SILENCIO_MS = 5000;
+    var escuchando = false, rec = null, acumulado = '', provisorioActual = '', ultimoHabla = 0, errorFatal = false, vigilante = null;
     function juntar(a, b){ return a ? a.replace(/\s+$/, '') + (b ? ' ' + b.replace(/^\s+/, '') : '') : (b || ''); }
     function terminar(){
       escuchando = false;
+      if(vigilante){ clearInterval(vigilante); vigilante = null; }
+      // Lo último que se estaba diciendo (aún sin confirmar) también queda.
+      if(provisorioActual){ acumulado = juntar(acumulado, provisorioActual); provisorioActual = ''; }
+      var r = rec; rec = null;
+      if(r){ try { r.abort(); } catch(err){} }
       micBtn.classList.remove('escuchando');
       micBtn.innerHTML = icon('mic') + 'Hablar';
       texto.value = acumulado;
     }
     function escucharFrase(){
-      rec = new SpeechRec();
-      rec.lang = 'es-ES';
-      rec.interimResults = true;
-      rec.continuous = false;
-      rec.onresult = function(e){
-        ultimoHabla = Date.now();
+      var esta = new SpeechRec();
+      rec = esta;
+      esta.lang = 'es-ES';
+      esta.interimResults = true;
+      esta.continuous = false;
+      esta.onresult = function(e){
+        if(rec !== esta) return; // ya se paró
         var definitivo = '', provisorio = '';
         for(var i = e.resultIndex; i < e.results.length; i++){
           if(e.results[i].isFinal) definitivo += e.results[i][0].transcript;
           else provisorio += e.results[i][0].transcript;
         }
         definitivo = definitivo.trim();
+        provisorio = provisorio.trim();
+        if(definitivo || provisorio) ultimoHabla = Date.now();
         // Si la frase definitiva es igual a lo último que ya quedó, no se repite.
         if(definitivo && acumulado.slice(-definitivo.length).toLowerCase() !== definitivo.toLowerCase()){
           acumulado = juntar(acumulado, definitivo);
         }
-        texto.value = juntar(acumulado, provisorio.trim());
+        provisorioActual = provisorio;
+        texto.value = juntar(acumulado, provisorio);
       };
-      rec.onerror = function(e){
+      esta.onerror = function(e){
         if(e.error === 'not-allowed' || e.error === 'service-not-allowed'){
           errorFatal = true;
           toast('Hay que dar permiso al micrófono');
         }
       };
-      rec.onend = function(){
+      esta.onend = function(){
+        if(rec !== esta) return; // ya se paró
         rec = null;
-        if(escuchando && !errorFatal && Date.now() - ultimoHabla < 15000){
+        if(escuchando && !errorFatal && Date.now() - ultimoHabla < SILENCIO_MS){
           try { escucharFrase(); return; } catch(err){}
         }
         terminar();
       };
-      rec.start();
+      esta.start();
     }
     micBtn.addEventListener('click', function(){
-      if(escuchando){
-        escuchando = false;
-        if(rec) rec.stop(); else terminar();
-        return;
-      }
+      if(escuchando){ terminar(); return; }
       escuchando = true;
       errorFatal = false;
       acumulado = texto.value.trim();
+      provisorioActual = '';
       ultimoHabla = Date.now();
       micBtn.classList.add('escuchando');
       micBtn.innerHTML = icon('mic') + 'Escuchando… (tocar para parar)';
+      vigilante = setInterval(function(){ if(escuchando && Date.now() - ultimoHabla >= SILENCIO_MS) terminar(); }, 500);
       escucharFrase();
     });
+    // "Cargar datos" (o cerrar el formulario) también para el micrófono.
+    micBtn.pararMicrofono = function(){ if(escuchando) terminar(); };
   }
 
   var FORMAS_PAGO_DICTADO = ['efectivo', 'tarjeta', 'no_pagado', 'transferencia'];
 
   function cargarDictado(){
+    var mic = document.getElementById('dictarBtnMic');
+    if(mic && mic.pararMicrofono) mic.pararMicrofono();
     var texto = document.getElementById('dictarTexto').value.trim();
     if(!texto){ toast('Dicta o escribe los datos primero'); return; }
     var url = loadSheetUrl();
@@ -5775,8 +5790,12 @@
       contenido.classList.toggle('open', abrir);
       this.textContent = abrir ? 'Ocultar' : 'Usar voz';
     });
-    activarMicrofono(caja.querySelector('[data-dm-mic]'), texto);
-    caja.querySelector('[data-dm-cargar]').addEventListener('click', function(){ cargarDictadoMenu(p, texto, this); });
+    var micMenu = caja.querySelector('[data-dm-mic]');
+    activarMicrofono(micMenu, texto);
+    caja.querySelector('[data-dm-cargar]').addEventListener('click', function(){
+      if(micMenu && micMenu.pararMicrofono) micMenu.pararMicrofono();
+      cargarDictadoMenu(p, texto, this);
+    });
   });
   function estadoDeLaPantalla(p){ return p === 'tinta' ? 'tintaEstado' : (p === 'arreglos' ? 'arreglosEstado' : idDiaria(p, 'Estado')); }
 
