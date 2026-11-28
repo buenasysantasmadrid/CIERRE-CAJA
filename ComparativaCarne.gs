@@ -356,3 +356,73 @@ function carnePorConfirmar_() {
   });
   return lista;
 }
+
+// ============================================================================
+// LECTURA RÁPIDA desde la app (28/11/2026, Luciana: "tarda mucho en preguntar
+// los kg, quiero que sea antes de guardar el gasto o justo después").
+// En cuanto se escanea un documento de Pollería, Mercandalucía o Las 3B, la
+// app pide aquí SOLO sus líneas (una lectura corta) mientras se completa el
+// formulario. Al guardar el gasto la ventana "¿Cargamos esto...?" sale al
+// momento con esas líneas, y a la vez se apuntan sin confirmar en POR
+// CONFIRMAR (comparativaProponer_). La lectura grande de PRECIOS de ese
+// documento ya no toca la Comparativa (noComparativa). Si la lectura rápida
+// falla, todo sigue como antes (pregunta al terminar la lectura de precios).
+// ============================================================================
+
+var ESQUEMA_COMP_LINEAS_ = {
+  type: 'object',
+  properties: {
+    lineas: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: { texto: { type: 'string' }, cantidad: { type: 'string' }, se_cobra_por: { type: 'string' }, precio: { type: 'string' } },
+        required: ['texto', 'cantidad', 'se_cobra_por', 'precio'],
+        additionalProperties: false
+      }
+    }
+  },
+  required: ['lineas'],
+  additionalProperties: false
+};
+
+// data: { proveedor, fecha, imagenes, mediaType }. No escribe nada: devuelve
+// las líneas con su producto sugerido y los productos que se pueden elegir.
+function comparativaLeerLineas_(data) {
+  var prov = proveedorComparativa_(data.proveedor);
+  if (!prov) return { ok: true, lineas: [] };
+  var fecha = /^\d{4}-\d{2}-\d{2}$/.test(String(data.fecha || '')) ? data.fecha : Utilities.formatDate(new Date(), 'Europe/Madrid', 'yyyy-MM-dd');
+  GASTO_MOTIVO_ = 'comparativa';
+  var r;
+  try {
+    r = pedirJsonAClaude_(imagenesFactura_(data).concat([{ type: 'text', text:
+      'Este documento es un albarán, ticket o factura del proveedor "' + data.proveedor + '" (carnicería / pollería) del restaurante "Buenas y Santas" (el cliente). ' +
+      'Saca cada línea de producto, en el orden del documento:\n' +
+      '- texto: la descripción tal como sale.\n' +
+      '- cantidad: la cantidad de la línea (los kilos si se cobra por kg; las docenas o unidades si son huevos).\n' +
+      '- se_cobra_por: "kg", "docena", "unidad", "carton"...\n' +
+      '- precio: el precio de UNA unidad cobrada, sin IVA (si solo trae el importe, divídelo entre la cantidad). Vacío si no lo trae.\n' +
+      'Números con punto decimal y sin símbolo de euro. Si algo no se lee con seguridad, vacío: nunca lo inventes.' }]),
+      ESQUEMA_COMP_LINEAS_, 'low', MODELO_ESCANEO);
+  } finally { GASTO_MOTIVO_ = 'escaneo'; }
+  if (!r || r.ok === false) return { ok: false, error: (r && r.error) || 'sin respuesta' };
+  var g = gruposComparativa_(planillaComparativa_(fecha), fecha, {}).filas.grupos;
+  var opciones = opcionesComparativa_(prov, g, false);
+  var lineas = (r.lineas || []).map(function (l) {
+    var cant = numPrecio_(l.cantidad), precio = numPrecio_(l.precio);
+    var sug = productoComparativa_(prov, l.texto, precio, g);
+    if (sug && opciones.indexOf(sug) === -1) sug = '';
+    return { texto: String(l.texto || '').trim(), cant: cant > 0 ? cant : 0, cobro: String(l.se_cobra_por || ''), precio: precio > 0 ? redondeo_(precio, 2) : 0, sugerido: sug };
+  }).filter(function (l) { return l.texto && l.cant > 0; });
+  return { ok: true, proveedor: prov, lineas: lineas, opciones: opciones };
+}
+
+// Al guardar el gasto: las líneas (ya leídas) quedan sin confirmar en POR
+// CONFIRMAR. data: { lineas: [{ texto, cant, cobro, precio }], proveedor, fecha, numero }.
+function comparativaProponer_(data) {
+  var lineas = (data.lineas || []).map(function (l) {
+    return { texto: String(l.texto || ''), cant: Number(l.cant) || 0, cobro: String(l.cobro || ''), precio: Number(l.precio) || 0 };
+  });
+  var r = apuntarComparativa_(lineas, { proveedor: data.proveedor, fecha: String(data.fecha || ''), numero: String(data.numero || ''), idArchivo: '', desdeApp: true });
+  return r || { ok: true, lineas: 0 };
+}

@@ -78,6 +78,19 @@ function doPost(e) {
         .setMimeType(ContentService.MimeType.JSON);
     }
 
+    // Comparativa carnicería, lectura rápida (ComparativaCarne.gs): las
+    // líneas en cuanto se escanea, y al guardar el gasto, a POR CONFIRMAR.
+    if (data.accionComparativaLineas) {
+      return ContentService
+        .createTextOutput(JSON.stringify(comparativaLeerLineas_(data)))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
+    if (data.accionComparativaProponer) {
+      return ContentService
+        .createTextOutput(JSON.stringify(comparativaProponer_(data)))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
+
     // La respuesta a "¿Cargamos esto en la Comparativa pollería y
     // carnicería?" (Aceptar o Cancelar, ver ComparativaCarne.gs).
     if (data.accionComparativaConfirmar) {
@@ -1119,6 +1132,8 @@ function doGet(e) {
       asegurarActivadorComparativa_(ssCo.getId());
       resCo = { ok: true, planilla: ssCo.getName(), pestana: hCo.getName(), filas: leerPorConfirmar_(hCo).length,
         productos: gruposComparativa_(ssCo, hoyISO_(), {}).filas.grupos };
+    } else if (parametros.comparativa === 'rapida') { // ¿ya está la lectura rápida? (28/11/2026)
+      resCo = { ok: true, rapida: true };
     } else resCo = { ok: true, porConfirmar: carnePorConfirmar_() };
     return ContentService.createTextOutput(JSON.stringify(resCo)).setMimeType(ContentService.MimeType.JSON);
   }

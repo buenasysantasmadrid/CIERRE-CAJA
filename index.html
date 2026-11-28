@@ -2739,6 +2739,7 @@
     scanMediaType = null;
     scanPaginas = [];
     scanUltimaLectura = null;
+    compLectura = null;
     scanModoTicket = false;
     // Al corregir un movimiento ya guardado no se busca ticket.
     if(editingId) document.getElementById('scanBtnEsTicket').parentNode.style.display = 'none';
@@ -2790,6 +2791,7 @@
   var scanUltimaLectura = null; // lo que leyó Claude de esta factura (para volver a guardar el PDF)
   var scanIdFactura = '';       // hora del primer escaneo: nombre del PDF si la factura no tiene número
   var scanModoTicket = false;   // se escaneó con "Es la factura de un ticket"
+  var compLectura = null;       // lectura rápida de los kilos (Comparativa carnicería)
 
   function ponerModoTicket(si){
     scanModoTicket = si;
@@ -3156,6 +3158,7 @@
     scanMediaType = null;
     scanPaginas = [];
     scanUltimaLectura = null;
+    compLectura = null;
     ponerModoTicket(false);
     var row = document.getElementById('scanPreviewRow');
     if(row) row.style.display = 'none';
@@ -3262,6 +3265,9 @@
         // (enviarFotoAlGuardar): si no se guarda, no queda nada en Drive.
         scanUltimaLectura = parsed;
         aplicarDatosFactura(parsed);
+        // Pollería, Mercandalucía o Las 3B: los kilos se leen ya, para
+        // preguntar lo de la Comparativa en cuanto se guarde el gasto.
+        leerKilosComparativa(parsed.proveedor_lista || parsed.proveedor, parsed.fecha);
         // ¿Es la factura de un ticket ya anotado? Si encaja, pregunta; si se
         // escaneó con "Es la factura de un ticket", se elige el ticket a mano.
         if(!editingId) buscarTicketsDeFactura(parsed, scanModoTicket);
@@ -3298,7 +3304,9 @@
   // todas las hojas) en Drive y pasa los precios de cada producto a la app
   // de Pedidos (Precios.gs). Nada se muestra en pantalla: si falla en el
   // Apps Script, avisa él por email; si ni siquiera llega, avisa la app.
-  function mandarFotoParaPrecios(parsed, soloPdf, soloPrecios){
+  // antes (opcional): una promesa con datos que se añaden al envío
+  // ({ noComparativa: true } si ya se preguntó lo de la Comparativa).
+  function mandarFotoParaPrecios(parsed, soloPdf, soloPrecios, antes){
     var descripcion = '';
     try {
       if(!scanImageBase64 || !scanPaginas.length) return;
@@ -3310,12 +3318,15 @@
       var elegido = parsed.proveedorElegido;
       var esSuper = !!leido && !proveedorDeLaLista(parsed.proveedor_lista) && !buscarProveedorPorNombre(leido) && esSupermercado(leido);
       descripcion = (parsed.proveedor_lista || parsed.proveedor || 'proveedor sin leer') + ', nº ' + (parsed.numero_factura || '?') + ', fecha ' + (parsed.fecha || '?') + ', ' + scanPaginas.length + ' hoja(s)';
-      postConReintentos(JSON.stringify({ accionPreciosFactura: true, soloPdf: !!soloPdf, soloPrecios: !!soloPrecios, idEscaneo: scanIdFactura, imageBase64: scanImageBase64, mediaType: scanMediaType,
+      var cuerpo = { accionPreciosFactura: true, soloPdf: !!soloPdf, soloPrecios: !!soloPrecios, idEscaneo: scanIdFactura, imageBase64: scanImageBase64, mediaType: scanMediaType,
           imagenes: imagenesParaLeer(), pdfBase64: pdfDeHojas(scanPaginas),
           proveedor: elegido ? elegido.proveedor : esSuper ? 'Super' : (parsed.proveedor_lista || parsed.proveedor || ''),
           detalle: elegido ? elegido.detalle : esSuper ? leido : '',
-          numero_factura: parsed.numero_factura || '', fecha: parsed.fecha || '', tipo_documento: parsed.tipo_documento || '' })
-      ).then(function(resp){ return resp.json(); }).then(function(r){
+          numero_factura: parsed.numero_factura || '', fecha: parsed.fecha || '', tipo_documento: parsed.tipo_documento || '' };
+      (antes || Promise.resolve({})).catch(function(){ return {}; }).then(function(extra){
+        Object.keys(extra || {}).forEach(function(k){ cuerpo[k] = extra[k]; });
+        return postConReintentos(JSON.stringify(cuerpo));
+      }).then(function(resp){ return resp.json(); }).then(function(r){
         if(!r || r.ok === false) avisarErrorPorMail('una factura NO se guardó en Drive', 'La factura escaneada (' + descripcion + ') no se guardó en Drive: ' + ((r && r.error) || 'respuesta vacía') + '.\nHay que volver a escanearla.');
         // Pollería, Mercandalucía o Las 3B: preguntar si va a la Comparativa.
         var prop = r && r.precios && r.precios.comparativa && r.precios.comparativa.propuesta;
@@ -3371,9 +3382,16 @@
     function cerrar(){ ov.classList.remove('open'); if(colaComparativa.length) setTimeout(function(){ preguntarComparativa(colaComparativa.shift()); }, 300); }
     function mandar(cancelado){
       aceptar.disabled = true; cancelar.disabled = true;
-      var cuerpo = { accionComparativaConfirmar: true, clave: prop.clave, fecha: prop.fecha, cancelar: !!cancelado,
-        lineas: selects.map(function(s){ return { id: s.id, producto: s.sel.value }; }) };
-      postConReintentos(JSON.stringify(cuerpo)).then(function(resp){ return resp.json(); }).then(function(r){
+      var elegidos = selects.map(function(s){ return { id: s.id, producto: s.sel.value }; });
+      // Lectura rápida: las líneas se están apuntando en POR CONFIRMAR; se
+      // espera a eso para saber su clave.
+      (prop.pendiente || Promise.resolve(prop)).then(function(real){
+        var ids = {};
+        if(prop.pendiente) real.lineas.forEach(function(l){ ids[String(l.id).split('#').pop()] = l.id; });
+        var cuerpo = { accionComparativaConfirmar: true, clave: real.clave, fecha: real.fecha, cancelar: !!cancelado,
+          lineas: elegidos.map(function(e){ return { id: prop.pendiente ? ids[String(e.id)] : e.id, producto: e.producto }; }) };
+        return postConReintentos(JSON.stringify(cuerpo));
+      }).then(function(resp){ return resp.json(); }).then(function(r){
         if(!r || r.ok === false) throw new Error((r && r.error) || 'respuesta vacía');
         toast(cancelado ? 'No se apunta en la Comparativa' : 'Apuntado en la Comparativa');
       }).catch(function(err){
@@ -3399,8 +3417,51 @@
     if(mov.fecha) p.fecha = mov.fecha;
     if(documento === 'Albarán') p.tipo_documento = 'albaran';
     else if(documento === 'Factura') p.tipo_documento = 'factura';
-    mandarFotoParaPrecios(p);
+    mandarFotoParaPrecios(p, false, false, preguntarComparativaAlGuardar(mov));
     scanUltimaLectura = null; // una vez
+  }
+
+  // Comparativa carnicería, LECTURA RÁPIDA (28/11/2026, Luciana: "tarda
+  // mucho en preguntar los kg"). Antes la pregunta esperaba a que se guardara
+  // el PDF y se leyeran todos los precios (más de medio minuto). Ahora los
+  // kilos se leen en cuanto se escanea (mientras se completa el formulario)
+  // y al guardar el gasto la ventana sale enseguida. Si esa lectura falla,
+  // se pregunta como antes, al terminar la de precios.
+  function provComparativa(p){
+    var k = String(p || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().trim();
+    return (k === 'POLLERIA' || k === 'MERCANDALUCIA' || k === 'LAS 3B' || k === '3B') ? k : '';
+  }
+  function leerKilosComparativa(proveedor, fecha){
+    var k = provComparativa(proveedor);
+    if(!k || !scanPaginas.length) return null;
+    if(compLectura && compLectura.prov === k && compLectura.hojas === scanPaginas.length) return compLectura.promesa;
+    var promesa = postConReintentos(JSON.stringify({ accionComparativaLineas: true, proveedor: proveedor, fecha: fecha || '',
+        imagenes: imagenesParaLeer(), mediaType: 'image/jpeg' }))
+      .then(function(resp){ return resp.json(); })
+      .then(function(r){ return (r && r.ok !== false && r.lineas) ? r : null; })
+      .catch(function(){ return null; });
+    compLectura = { prov: k, hojas: scanPaginas.length, promesa: promesa };
+    return promesa;
+  }
+  // Devuelve la promesa con lo que se añade al envío de precios.
+  function preguntarComparativaAlGuardar(mov){
+    var lect = leerKilosComparativa(mov.proveedor, mov.fecha);
+    if(!lect) return null;
+    return lect.then(function(res){
+      if(!res || !res.lineas || !res.lineas.length) return {}; // como antes
+      // Se apuntan sin confirmar en POR CONFIRMAR (por si no se contesta).
+      var pendiente = postConReintentos(JSON.stringify({ accionComparativaProponer: true, lineas: res.lineas,
+          proveedor: mov.proveedor, fecha: mov.fecha, numero: mov.factura || '' }))
+        .then(function(resp){ return resp.json(); })
+        .then(function(r){
+          if(!r || r.ok === false || !r.propuesta) throw new Error((r && r.error) || 'no se apuntó en POR CONFIRMAR');
+          return r.propuesta;
+        });
+      preguntarComparativa({ proveedor: mov.proveedor, fecha: mov.fecha, numero: mov.factura || '', opciones: res.opciones,
+        lineas: res.lineas.map(function(l, i){ return { id: i, texto: l.texto, cant: l.cant, cobro: l.cobro, precio: l.precio, sugerido: l.sugerido }; }),
+        pendiente: pendiente });
+      return pendiente.then(function(){ return { noComparativa: true }; }, function(){ return {}; });
+    });
   }
 
   // Errores que no se muestran en pantalla: llegan por email (ver Avisos.gs).
