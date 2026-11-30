@@ -227,7 +227,7 @@ function leerYGuardarPrecios_(contenido, meta) {
         lineas: lineas.map(function (x) {
           var p = lineaEnFormatoPedidos_({
             texto: x.l.texto, cantidad: x.l.cantidad, unidad: x.l.se_cobra_por, precio_unitario: x.precio > 0 ? String(redondeo_(x.precio)) : '',
-            id_producto: x.revisar.length ? '' : x.l.id_producto, formato_factura: x.l.formato_factura,
+            id_producto: x.revisar.length || x.mismoPrecio ? '' : x.l.id_producto, formato_factura: x.l.formato_factura,
             formato_pedidos: x.l.formato_pedidos, precio_formato_pedidos: x.l.precio_formato_pedidos
           });
           return p;
@@ -251,6 +251,19 @@ function leerYGuardarPrecios_(contenido, meta) {
     } catch (err) { res.errorPropios = err.message; }
   }
   return res;
+}
+
+// Lo que trae lo que se cobra, cuando se sabe seguro (lo dice Luciana). Manda sobre la lectura.
+// prov e id: en minúsculas sin tildes; id = el ID de la app de pedidos.
+var CONTENIDO_FIJO_PRECIOS_ = [
+];
+function contenidoFijoPrecios_(proveedor, id, texto) {
+  var p = sinAcentos_(proveedor), i = String(id || '').trim().toLowerCase();
+  for (var k = 0; k < CONTENIDO_FIJO_PRECIOS_.length; k++) {
+    var c = CONTENIDO_FIJO_PRECIOS_[k];
+    if (p.indexOf(c.prov) > -1 && i && i === c.id) return { piezas: c.piezas, cont: c.cont, medida: c.medida };
+  }
+  return null;
 }
 
 function hojaPrecios_() {
@@ -298,6 +311,40 @@ function guardarFilasPrecios_(lineas, d) {
       var k = clave(f[1], f[6], f[4], modo, f[11], f[8]);
       if (!anterior[k] || anterior[k].fecha <= fe) anterior[k] = { fecha: fe, precio: Number(f[modo === 'b' ? 15 : modo === 'p' ? 14 : 12]) };
     });
+    // 30/11/2026 (Luciana, palomitas de pollo de Atlanta): la caja costaba siempre 92,26 pero
+    // lo que trae se leía cada vez distinto (6 kg, 2 kg, nada) y salían cambios falsos de
+    // +400 % o -67 %. Si lo que se cobra (la caja) vale lo mismo que la vez anterior, el
+    // precio NO ha cambiado: se usa lo que trae según CONTENIDO_FIJO_PRECIOS_ o, si no está,
+    // lo más repetido en las veces anteriores con ese mismo precio.
+    var porCobro = {};
+    filas.forEach(function (f) {
+      var fe = fechaIsoDe_(f[0]);
+      if (fe > d.fecha || !(Number(f[12]) > 0)) return;
+      var k = sinAcentos_(f[1]) + '|' + (String(f[6]).trim() || sinAcentos_(f[4])) + '|' + sinAcentos_(f[8]);
+      (porCobro[k] = porCobro[k] || []).push({ fecha: fe, precio: Number(f[12]), piezas: Number(f[9]) || 0, cont: Number(f[10]) || 0, medida: String(f[11] || '') });
+    });
+    lineas.forEach(function (x) {
+      if (!(x.precio > 0)) return;
+      var fijo = contenidoFijoPrecios_(d.proveedor, x.l.id_producto, x.l.texto);
+      var k = sinAcentos_(d.proveedor) + '|' + (String(x.l.id_producto || '').trim() || sinAcentos_(x.l.texto)) + '|' + sinAcentos_(x.l.se_cobra_por);
+      var iguales = (porCobro[k] || []).filter(function (p) { return Math.abs(p.precio - x.precio) <= p.precio * 0.005; });
+      x.mismoPrecio = iguales.length > 0;
+      var usar = fijo;
+      if (!usar && iguales.length) {
+        var cuenta = {};
+        iguales.forEach(function (p) { if (p.piezas > 0 && p.cont > 0 && p.medida) { var c = p.piezas + '|' + p.cont + '|' + p.medida; cuenta[c] = (cuenta[c] || 0) + 1; } });
+        var mejor = Object.keys(cuenta).sort(function (a, b) { return cuenta[b] - cuenta[a]; })[0];
+        if (mejor && !(x.piezas > 0 && x.cont > 0 && x.medida && (x.piezas + '|' + x.cont + '|' + x.medida) in cuenta)) {
+          var m = mejor.split('|'); usar = { piezas: Number(m[0]), cont: Number(m[1]), medida: m[2] };
+        }
+      }
+      if (usar) {
+        x.piezas = usar.piezas; x.cont = usar.cont; x.medida = usar.medida;
+        x.precioPieza = x.precio / x.piezas;
+        x.precioBase = x.cont > 0 && x.medida ? x.precioPieza / x.cont : '';
+        x.revisar = x.revisar.filter(function (t) { return t.indexOf('no se sabe cuántas piezas') !== 0; });
+      }
+    });
     var ahora = new Date(), dudosas = 0;
     var nuevas = lineas.map(function (x, i) {
       var modo = x.precioBase > 0 ? 'b' : x.precioPieza > 0 ? 'p' : 'c';
@@ -305,6 +352,7 @@ function guardarFilasPrecios_(lineas, d) {
       var prev = anterior[clave(d.proveedor, x.l.id_producto, x.l.texto, modo, x.medida, x.l.se_cobra_por)];
       var cambio = prev && prev.precio > 0 && actual > 0 ? redondeo_((actual - prev.precio) / prev.precio * 100, 1) : '';
       var revisar = x.revisar.slice();
+      if (x.mismoPrecio) cambio = prev ? 0 : '';
       if (cambio !== '' && Math.abs(cambio) >= PRECIOS_CAMBIO_GRANDE_) revisar.push('cambio de ' + cambio + '% respecto a la vez anterior: comprobar que se leyó bien');
       if (i === 0 && d.notaDoc) revisar.push(d.notaDoc);
       if (revisar.length) dudosas++;
