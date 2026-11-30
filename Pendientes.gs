@@ -63,6 +63,8 @@ function actualizarPendientes() {
   var anio = new Date().getFullYear();
   var id = buscarEnIndice_('ALBARANES', String(anio));
   if (!id) return { ok: false, error: 'No hay ALBARANES ' + anio };
+  // Lo que el banco ya pagó y seguía NO PAGADO pasa a pagado (PagadasBanco.gs).
+  try { Logger.log('Pagadas por banco: ' + JSON.stringify(marcarPagadasPorBanco_())); } catch (e) { Logger.log('Pagadas por banco: ' + e); }
   var ss = SpreadsheetApp.openById(id);
   var ff = leerFaltaFactura_(ss);
   return { ok: true, pendientes: escribirPendientes_(ss, anio, ff.faltan, ff.mensuales) };
