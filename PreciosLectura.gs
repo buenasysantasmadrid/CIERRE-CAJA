@@ -256,6 +256,7 @@ function leerYGuardarPrecios_(contenido, meta) {
 // Lo que trae lo que se cobra, cuando se sabe seguro (lo dice Luciana). Manda sobre la lectura.
 // prov e id: en minúsculas sin tildes; id = el ID de la app de pedidos.
 var CONTENIDO_FIJO_PRECIOS_ = [
+  { prov: 'atlanta', id: 'p095', piezas: 6, cont: 1, medida: 'kg' } // palomitas de pollo: caja de 6 paquetes de 1 kg (Luciana, 30/11/2026)
 ];
 function contenidoFijoPrecios_(proveedor, id, texto) {
   var p = sinAcentos_(proveedor), i = String(id || '').trim().toLowerCase();
