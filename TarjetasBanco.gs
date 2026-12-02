@@ -19,7 +19,9 @@ function tarjetasBancoEnContabilidad() {
   return r;
 }
 
-function tarjetasBancoEnContabilidad_(soloMirar) {
+// corregir = true: también cambia lo escrito a mano que no coincide con el banco
+// (Luciana, 02/12/2026: esos son errores al teclear). Solo a mano (?tarjetasBanco=corregir).
+function tarjetasBancoEnContabilidad_(soloMirar, corregir) {
   var h = SpreadsheetApp.openById(PENDIENTES_BANCO_ID_).getSheetByName('DATÁFONOS');
   if (!h || h.getLastRow() < 2) return { escritas: [], distintas: [], errores: ['No hay pestaña DATÁFONOS'] };
   var datos = h.getDataRange().getValues();
@@ -73,7 +75,8 @@ function tarjetasBancoEnContabilidad_(soloMirar) {
           if (!soloMirar) hoja.getRange(col + (fila + 3)).setValue(x.importe);
           escritas.push(texto);
         } else if (Math.abs(Number(actual) - x.importe) > 0.01) {
-          distintas.push(texto + ' (en Contabilidad pone ' + actual + ')');
+          distintas.push(texto + ' (en Contabilidad pone ' + actual + ')' + (corregir && !soloMirar ? ' → corregido' : ''));
+          if (corregir && !soloMirar) hoja.getRange(col + (fila + 3)).setValue(x.importe);
         }
       });
     } catch (err) { errores.push(mes + ': ' + (err.message || err)); }

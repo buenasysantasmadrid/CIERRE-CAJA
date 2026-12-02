@@ -992,7 +992,7 @@ function doGet(e) {
   }
   // ?tarjetasBanco=1: pasa ya lo del banco a Contabilidad (TarjetasBanco.gs).
   if (esClaude && parametros.tarjetasBanco) {
-    return ContentService.createTextOutput(JSON.stringify(tarjetasBancoEnContabilidad_(parametros.tarjetasBanco === 'mirar'))).setMimeType(ContentService.MimeType.JSON);
+    return ContentService.createTextOutput(JSON.stringify(tarjetasBancoEnContabilidad_(parametros.tarjetasBanco === 'mirar', parametros.tarjetasBanco === 'corregir'))).setMimeType(ContentService.MimeType.JSON);
   }
   // ?nuevoProveedorAlbaranes=NOMBRE&anio=AAAA&legal=Nombre legal|Otro: crea la
   // pestaña del proveedor en ALBARANES (copiando la de ATLANTA, vacía), la
