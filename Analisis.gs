@@ -23,7 +23,9 @@ var AN_MESES_ = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio',
 var AN_VERDE_ = '#1e8449', AN_ROJO_ = '#c0392b', AN_GRIS_ = '#888';
 
 // A quién van el análisis del mes y el resumen de los lunes (lo pidió Luciana el 23/11/2026).
-var AN_PARA_ = 'info@buenasysantas.es';
+// También a lfisbein directamente: el script manda desde lfisbein, y Gmail
+// esconde la copia que le vuelve por info@ (solo queda en "Enviados") (02/12/2026).
+var AN_PARA_ = 'info@buenasysantas.es,lfisbein@gmail.com';
 
 // Noches que antes se abrían y ahora no (dia: 0 = lunes). Sale de la pestaña
 // "comparativa": martes noche hasta dic. 2024, miércoles noche hasta oct. 2025.
