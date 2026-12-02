@@ -423,6 +423,10 @@
   .monedas-row{display:grid;grid-template-columns:62px 1fr 1fr 84px;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid var(--line);}
   .monedas-row.head{border-bottom:none;padding:0 0 2px;font-size:.72rem;color:var(--ink-soft);font-weight:600;}
   .monedas-row input{text-align:center;padding:8px 4px;}
+  .stepper.conteo input{width:84px;}
+  .stepper.conteo input,.monedas-row input{-moz-appearance:textfield;appearance:textfield;}
+  .stepper.conteo input::-webkit-inner-spin-button,.stepper.conteo input::-webkit-outer-spin-button,
+  .monedas-row input::-webkit-inner-spin-button,.monedas-row input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0;}
   .monedas-row .denom-sub{font-size:.85rem;}
   .total-contado{display:flex;justify-content:space-between;align-items:center;margin-top:14px;padding:14px;background:#fff;border:1px solid var(--line);border-radius:14px;font-weight:700;}
   .total-contado span:last-child{font-family:var(--serif);font-size:1.3rem;font-weight:400;}
@@ -1489,18 +1493,16 @@
     document.getElementById('fondoBilletes_'+t).innerHTML = BILLETES.map(function(v){
       return '<div class="denom-row">' +
         '<span class="denom-lbl">'+v.toLocaleString('es-ES')+' €</span>' +
-        '<div class="stepper">' +
-          '<button type="button" data-step="-1" aria-label="Uno menos">'+icon('minus')+'</button>' +
-          '<input type="number" inputmode="numeric" min="0" step="1" data-fondo-billete="'+v+'" value="'+(d.billetes[v]||0)+'">' +
-          '<button type="button" data-step="1" aria-label="Uno más">'+icon('plus')+'</button>' +
+        '<div class="stepper conteo">' +
+          '<input type="number" inputmode="numeric" min="0" step="1" data-fondo-billete="'+v+'" value="'+(d.billetes[v]||'')+'" aria-label="Billetes de '+v+' €">' +
         '</div>' +
         '<span class="denom-sub" id="fondoSub_'+t+'_b_'+v+'">0,00 €</span></div>';
     }).join('');
     document.getElementById('fondoMonedas_'+t).innerHTML = MONEDAS.map(function(v){
       return '<div class="monedas-row">' +
         '<span class="denom-lbl">'+v.toLocaleString('es-ES')+' €<small>blister '+fmt(ROLL_VALUE[v])+'</small></span>' +
-        '<input type="number" inputmode="numeric" min="0" step="1" data-fondo-suelta="'+v+'" value="'+(d.monedasSueltas[v]||0)+'" aria-label="Sueltas de '+v+' €">' +
-        '<input type="number" inputmode="numeric" min="0" step="1" data-fondo-rollo="'+v+'" value="'+(d.monedasBlister[v]||0)+'" aria-label="Blister de '+v+' €">' +
+        '<input type="number" inputmode="numeric" min="0" step="1" data-fondo-suelta="'+v+'" value="'+(d.monedasSueltas[v]||'')+'" aria-label="Sueltas de '+v+' €">' +
+        '<input type="number" inputmode="numeric" min="0" step="1" data-fondo-rollo="'+v+'" value="'+(d.monedasBlister[v]||'')+'" aria-label="Blister de '+v+' €">' +
         '<span class="denom-sub" id="fondoSub_'+t+'_m_'+v+'">0,00 €</span></div>';
     }).join('');
     compararFondo(t);
@@ -1620,10 +1622,8 @@
       row.className = 'denom-row';
       row.innerHTML =
         '<span class="denom-lbl">'+v.toLocaleString('es-ES')+' €</span>' +
-        '<div class="stepper">' +
-          '<button type="button" data-step="-1" aria-label="Uno menos">'+icon('minus')+'</button>' +
-          '<input type="number" inputmode="numeric" min="0" step="1" data-billete="'+v+'" value="'+(state[t].denom.billetes[v]||0)+'">' +
-          '<button type="button" data-step="1" aria-label="Uno más">'+icon('plus')+'</button>' +
+        '<div class="stepper conteo">' +
+          '<input type="number" inputmode="numeric" min="0" step="1" data-billete="'+v+'" value="'+(state[t].denom.billetes[v]||'')+'" aria-label="Billetes de '+v+' €">' +
         '</div>' +
         '<span class="denom-sub" id="billeteSub_'+t+'_'+v+'">0,00 €</span>';
       billetesBody.appendChild(row);
@@ -1636,8 +1636,8 @@
       row.className = 'monedas-row';
       row.innerHTML =
         '<span class="denom-lbl">'+v.toLocaleString('es-ES')+' €<small>blister '+fmt(ROLL_VALUE[v])+'</small></span>' +
-        '<input type="number" inputmode="numeric" min="0" step="1" data-moneda-suelta="'+v+'" value="'+(state[t].denom.monedasSueltas[v]||0)+'" aria-label="Sueltas de '+v+' €">' +
-        '<input type="number" inputmode="numeric" min="0" step="1" data-moneda-blister="'+v+'" value="'+(state[t].denom.monedasBlister[v]||0)+'" aria-label="Blister de '+v+' €">' +
+        '<input type="number" inputmode="numeric" min="0" step="1" data-moneda-suelta="'+v+'" value="'+(state[t].denom.monedasSueltas[v]||'')+'" aria-label="Sueltas de '+v+' €">' +
+        '<input type="number" inputmode="numeric" min="0" step="1" data-moneda-blister="'+v+'" value="'+(state[t].denom.monedasBlister[v]||'')+'" aria-label="Blister de '+v+' €">' +
         '<span class="denom-sub" id="monedaSub_'+t+'_'+v+'">0,00 €</span>';
       monedasBody.appendChild(row);
     });
