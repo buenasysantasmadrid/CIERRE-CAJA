@@ -982,6 +982,18 @@ function doGet(e) {
     }
     return ContentService.createTextOutput(JSON.stringify({ ok: true, archivos: filasIndice, activadores: conexiones, contenido: contenido })).setMimeType(ContentService.MimeType.JSON);
   }
+  // ?verHoja=ID&pestana=NOMBRE&rango=A1:Z10: solo lectura, lo que se ve y las
+  // fórmulas de ese rango (para que Claude mire una planilla sin tocarla).
+  if (esClaude && parametros.verHoja) {
+    var hojaVer = SpreadsheetApp.openById(String(parametros.verHoja)).getSheetByName(String(parametros.pestana || ''));
+    if (!hojaVer) return ContentService.createTextOutput(JSON.stringify({ ok: false, error: 'No existe la pestaña' })).setMimeType(ContentService.MimeType.JSON);
+    var rngVer = hojaVer.getRange(String(parametros.rango || 'A1:Z5'));
+    return ContentService.createTextOutput(JSON.stringify({ ok: true, valores: rngVer.getDisplayValues(), formulas: rngVer.getFormulas() })).setMimeType(ContentService.MimeType.JSON);
+  }
+  // ?tarjetasBanco=1: pasa ya lo del banco a Contabilidad (TarjetasBanco.gs).
+  if (esClaude && parametros.tarjetasBanco) {
+    return ContentService.createTextOutput(JSON.stringify(tarjetasBancoEnContabilidad_(parametros.tarjetasBanco === 'mirar'))).setMimeType(ContentService.MimeType.JSON);
+  }
   // ?nuevoProveedorAlbaranes=NOMBRE&anio=AAAA&legal=Nombre legal|Otro: crea la
   // pestaña del proveedor en ALBARANES (copiando la de ATLANTA, vacía), la
   // suma a TOTALES y la agrega a la lista que usa la IA al leer facturas de
