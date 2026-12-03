@@ -69,6 +69,9 @@ function claveServicioFaltan_(nombre) {
   return palabras[0] || normalizarClave_(nombre);
 }
 
+// Servicios que llegan cada 3 meses (03/12/2026, Luciana), por su clave de claveServicioFaltan_.
+var SERVICIOS_TRIMESTRALES_FALTAN_ = ['SGAE', 'AGEDI'];
+
 // [{ proveedor, que }]
 function facturasQueFaltan_(anio, mes) {
   var cache = {};
@@ -109,12 +112,13 @@ function facturasQueFaltan_(anio, mes) {
   var antes = function (k) { var a = anio, m = mes - k; while (m < 0) { m += 12; a--; } return [a, m]; };
 
   var actual = delMes(anio, mes) || {};
-  var cuenta = {}, ultimo = {};
+  var cuenta = {}, ultimo = {}, hace3 = {};
   [1, 2, 3].forEach(function (k) {
     var am = antes(k);
     var d = delMes(am[0], am[1]);
     if (!d) return;
     Object.keys(d).forEach(function (c) {
+      if (k === 3) hace3[c] = true;
       cuenta[c] = (cuenta[c] || 0) + 1;
       if (!ultimo[c]) ultimo[c] = { nombre: d[c].nombre, total: d[c].total, mes: FALTAN_NOMBRES_MES_[am[1]] };
     });
@@ -130,7 +134,10 @@ function facturasQueFaltan_(anio, mes) {
   };
   var faltan = [];
   Object.keys(cuenta).forEach(function (c) {
-    if (actual[c] || cuenta[c] < Math.min(2, Math.max(1, mesesConHistorial(c)))) return;
+    if (actual[c]) return;
+    // Trimestrales (SGAE, AGEDI): falta si la última llegó hace 3 meses y no en los 2 últimos.
+    if (SERVICIOS_TRIMESTRALES_FALTAN_.indexOf(c.split(' / ')[1]) > -1) { if (!hace3[c] || cuenta[c] > 1) return; }
+    else if (cuenta[c] < Math.min(2, Math.max(1, mesesConHistorial(c)))) return;
     var u = ultimo[c];
     faltan.push({ proveedor: u.nombre, que: 'No hay nada cargado. La última, en ' + u.mes + ': ' + euros_(Math.round(u.total * 100) / 100) });
   });
