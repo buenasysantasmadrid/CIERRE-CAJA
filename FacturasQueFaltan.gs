@@ -57,6 +57,18 @@ function mandarFacturasQueFaltanDe_(anio, mes, muestra) {
   return { ok: true, mes: nombreMes, faltan: faltan };
 }
 
+// El mismo servicio aunque el nombre cambie de una factura a otra: lo que va
+// entre paréntesis si lo hay ("Telefónica de España, S.A.U. (O2)" = "O2"),
+// si no la primera palabra ("CARSAN GESTION" = "Carsan", "Love Energy, S.L." =
+// "Love Energy").
+function claveServicioFaltan_(nombre) {
+  var s = String(nombre || '');
+  var par = /\(([^)]+)\)/.exec(s);
+  if (par) s = par[1];
+  var palabras = normalizarClave_(s).replace(/[^A-Z0-9 ]/g, ' ').split(/\s+/).filter(function (p) { return p; });
+  return palabras[0] || normalizarClave_(nombre);
+}
+
 // [{ proveedor, que }]
 function facturasQueFaltan_(anio, mes) {
   var cache = {};
@@ -65,10 +77,14 @@ function facturasQueFaltan_(anio, mes) {
     return cache[a];
   };
   // Qué hay cargado un mes: { clave: { nombre, total, n } }. SERVICIOS, por servicio.
+  // Pestañas con algo cargado cada mes ("a-m" → { clave: true }): para saber
+  // cuánto historial hay (SERVICIOS empieza en octubre de 2026).
+  var pestanasConDatos = {};
   var delMes = function (a, m) {
     var r = {};
     var ss = planilla(a);
     if (!ss) return null;
+    var conDatos = pestanasConDatos[a + '-' + m] = {};
     ss.getSheets().forEach(function (h) {
       var nombre = h.getName(), clave = normalizarClave_(nombre);
       if (ALBARANES_PESTANAS_EXCLUIDAS_.indexOf(nombre) > -1 || nombre === INFORME_MES_PESTANA_) return;
@@ -78,10 +94,11 @@ function facturasQueFaltan_(anio, mes) {
       if (!b) return;
       b.filas.forEach(function (f) {
         if (!f.importe) return;
+        conDatos[clave] = true;
         var k = clave, n = nombre;
         if (clave === normalizarClave_(ALBARANES_PESTANA_SERVICIOS_)) {
           if (!f.detalle) return;
-          k = clave + ' / ' + normalizarClave_(f.detalle); n = 'Servicios — ' + f.detalle;
+          k = clave + ' / ' + claveServicioFaltan_(f.detalle); n = 'Servicios — ' + f.detalle;
         }
         var x = r[k] = r[k] || { nombre: n, total: 0, n: 0 };
         x.total += f.importe; x.n++;
@@ -103,9 +120,17 @@ function facturasQueFaltan_(anio, mes) {
     });
   });
 
+  // Habitual: en 2 de los 3 meses anteriores. Si su pestaña tiene menos
+  // historial (menos de 2 meses con algo), basta con que llegara una vez
+  // (03/12/2026, Luciana: en noviembre no avisaba de ningún servicio).
+  var mesesConHistorial = function (c) {
+    var tab = c.split(' / ')[0], n = 0;
+    [1, 2, 3].forEach(function (k) { var am = antes(k); if ((pestanasConDatos[am[0] + '-' + am[1]] || {})[tab]) n++; });
+    return n;
+  };
   var faltan = [];
   Object.keys(cuenta).forEach(function (c) {
-    if (cuenta[c] < 2 || actual[c]) return;
+    if (actual[c] || cuenta[c] < Math.min(2, Math.max(1, mesesConHistorial(c)))) return;
     var u = ultimo[c];
     faltan.push({ proveedor: u.nombre, que: 'No hay nada cargado. La última, en ' + u.mes + ': ' + euros_(Math.round(u.total * 100) / 100) });
   });
