@@ -127,15 +127,21 @@ function facturasQueFaltan_(anio, mes) {
   // la factura. Falta la de cada albarán del mes que no pasó a factura (al
   // pasar, en observaciones queda "Ticket <nº del albarán>", ver
   // FacturaTicket.gs). Los "SIN FACTURA" no cuentan.
+  // 03/12/2026 (Luciana): misma regla que la pestaña FALTA FACTURA (tipoDocumentoFila_,
+  // DocumentosAlbaranes.gs). Antes una factura que llegó directa por email (sin
+  // albarán, ID "pdf-…") salía como "falta la factura" aunque ya estaba cargada.
   var ssMes = planilla(anio);
+  var docsDrive = null;
   if (ssMes) ssMes.getSheets().forEach(function (h) {
-    if (FALTAN_ALBARAN_LUEGO_FACTURA_.indexOf(normalizarClave_(h.getName())) === -1) return;
+    var claveH = normalizarClave_(h.getName());
+    if (FALTAN_ALBARAN_LUEGO_FACTURA_.indexOf(claveH) === -1) return;
     var b;
     try { b = filasDelMesAlbaranes_(h, mes); } catch (err) { return; }
     if (!b) return;
+    if (!docsDrive) { try { docsDrive = indiceDocsDrive_(anio); } catch (err) { docsDrive = []; } }
     var sin = b.filas.filter(function (f) {
-      var notas = normalizarClave_(f.obs);
-      return f.importe && !/(^|·\s*)TICKET\b/.test(notas) && !/SIN FACTURA/.test(notas);
+      if (!f.importe) return false;
+      return tipoDocumentoFila_({ obs: f.obs, info: '', id: f.id, numero: f.numero, fecha: f.fecha }, claveH, docsDrive, true).tipo === 'ALBARÁN';
     });
     if (!sin.length) return;
     var total = Math.round(sin.reduce(function (s, f) { return s + f.importe; }, 0) * 100) / 100;
