@@ -91,7 +91,8 @@ function facturasQueFaltan_(anio, mes) {
     ss.getSheets().forEach(function (h) {
       var nombre = h.getName(), clave = normalizarClave_(nombre);
       if (ALBARANES_PESTANAS_EXCLUIDAS_.indexOf(nombre) > -1 || nombre === INFORME_MES_PESTANA_) return;
-      if (BANDEJA_PROVEEDORES_GENERICOS_.indexOf(clave) > -1) return;
+      // SERVICIOS sí cuenta (por servicio); Varios, Super, Extras, Glovo y FC VYR no.
+      if (BANDEJA_PROVEEDORES_GENERICOS_.indexOf(clave) > -1 && clave !== normalizarClave_(ALBARANES_PESTANA_SERVICIOS_)) return;
       var b;
       try { b = filasDelMesAlbaranes_(h, m); } catch (err) { return; }
       if (!b) return;
