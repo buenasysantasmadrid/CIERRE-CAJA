@@ -1582,7 +1582,8 @@ function generarInformeMes_(ss, hoja) {
     revisadas.push(nombre);
     var esMensual = INFORME_MES_FACTURA_MENSUAL_.indexOf(normalizarClave_(nombre)) > -1;
     var filas = [], albaranesMes = [];
-    h.getRange(enc[mes] + 1, 1, ALBARANES_FILAS_DATOS_, ALBARANES_ANCHO_).getValues().forEach(function (v) {
+    // Hasta J (DOCUMENTO, DocumentosAlbaranes.gs): en el listado solo lo que es FACTURA.
+    h.getRange(enc[mes] + 1, 1, ALBARANES_FILAS_DATOS_, ALBARANES_COL_DOC_).getValues().forEach(function (v) {
       var total = Number(v[mapa.importe]) || 0;
       var fecha = mapa.fecha != null ? v[mapa.fecha] : '';
       if (!total && !(fecha instanceof Date)) return;
@@ -1595,8 +1596,17 @@ function generarInformeMes_(ss, hoja) {
       var nombreProv = ALBARANES_PESTANAS_CON_PROVEEDOR_.indexOf(normalizarClave_(nombre)) > -1 && detalle ? detalle : nombre;
       var filaInforme = [fecha, nombreProv, factura, Math.round((total - iva) * 100) / 100, iva, total];
       if (esMensual) { filaInforme[2] = factura ? 'albarán ' + factura : 'albarán'; albaranesMes.push(filaInforme); return; }
-      if (/SIN FACTURA/.test(notas)) { filaInforme[2] = 'sin factura nunca'; nunca.push(filaInforme); return; }
-      if (!factura || /ALBARAN/.test(notas.replace(/SIN ALBARAN/g, ""))) { filaInforme[2] = factura ? 'albarán ' + factura : 'sin nº'; esperan.push(filaInforme); return; }
+      // 05/12/2026, Luciana: en el INFORME MES no sale ningún gasto sin factura
+      // (ni "sin factura nunca", ni tickets); y lo de Dia, super y VARIOS no
+      // necesariamente tiene factura: tampoco "espera factura".
+      if (/SIN FACTURA/.test(notas)) return;
+      var doc = normalizarClave_(v[ALBARANES_COL_DOC_ - 1]);
+      var puedeSinFactura = /^(VARIOS|SUPER|DIA CARNE|EXTRAS)$/.test(normalizarClave_(nombre));
+      if (doc === 'ALBARAN' || (!doc && !factura) || (!factura || /ALBARAN/.test(notas.replace(/SIN ALBARAN/g, "")))) {
+        if (puedeSinFactura || doc === 'TICKET') return;
+        filaInforme[2] = factura ? 'albarán ' + factura : 'sin nº'; esperan.push(filaInforme); return;
+      }
+      if (doc && doc !== 'FACTURA') return; // TICKET o nada: no es factura
       filas.push(filaInforme);
     });
     if (esMensual && albaranesMes.length) {

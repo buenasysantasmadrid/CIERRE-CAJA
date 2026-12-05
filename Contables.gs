@@ -112,9 +112,9 @@ function paqueteContables_(periodo, conEmail) {
       filas: pend.sinPagar.map(function (x) { return [x.proveedor, x.fecha ? fechaComoDate_(x.fecha) : '', x.numero, x.importe, x.dias]; }) }
   ]);
 
-  // El ZIP (en partes si hace falta), con el Excel dentro de la primera.
+  // El ZIP (en partes si hace falta).
   var partes = [[]], peso = 0;
-  partes[0].push(excel.blob.setName(titulo + '.xlsx'));
+  // Sin Excel dentro del ZIP: Luciana lo manda aparte (05/12/2026).
   archivos.forEach(function (a) {
     var tam = a.archivo.getSize();
     if (peso + tam > CONTABLES_ZIP_MAX_ && partes[partes.length - 1].length) { partes.push([]); peso = 0; }

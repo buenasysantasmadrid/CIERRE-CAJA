@@ -15,7 +15,9 @@ var SERVICIOS_CONOCIDOS_ = [
   ['Endered', ['endered', 'edenred']], ['Mapfre', ['mapfre']], ['O2', ['o2']], ['Pluxee', ['pluxee', 'pluxe']], ['Up', ['up']],
   ['AGEDI-AIE', ['agedi']],
   ['SGAE', ['sgae', 'sociedad general de autores', 'sociedad general de autories', 'autores y editores']],
-  [null, ['zhjang', 'zhang', 'zhiang']]
+  [null, ['zhjang', 'zhang', 'zhiang']],
+  // 05/12/2026, Luciana: también son SERVICIOS.
+  ['Arsys', ['arsys']], ['Canal de Isabel II', ['canal de isabel', 'canal isabel']], ['Anthropic', ['anthropic']]
 ];
 
 // Confirmados por Luciana como VARIOS (no se pregunta).
@@ -25,7 +27,6 @@ var VARIOS_CONOCIDOS_ = [
   ['Realisaprint', ['realisaprint']],
   ['Yiwu Xiaoheng', ['yiwu xiaoheng', 'xiaoheng']],
   ['Controlplaga', ['controlplaga', 'control plaga', 'albores']],
-  ['Anthropic', ['anthropic']],
   ['Tradineur', ['tradineur']] // 25/11/2026, Luciana: VARIOS
 ];
 

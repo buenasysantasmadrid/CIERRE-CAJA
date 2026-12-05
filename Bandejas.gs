@@ -100,7 +100,8 @@ function guardarProveedoresParaLeer_(lista) {
 function proveedoresParaLeer_() {
   try {
     var guardada = PropertiesService.getScriptProperties().getProperty('proveedores_ia');
-    if (guardada) return JSON.parse(guardada);
+    // Viñals Wine & Food = Wineup (05/12/2026, Luciana).
+    if (guardada) return JSON.parse(guardada).map(function (n) { return /^wineup/i.test(n) && !/vi[ñn]als/i.test(n) ? n + ' (en la factura: VIÑALS WINE & FOOD S.L.)' : n; });
   } catch (err) { /* abajo */ }
   var id = buscarEnIndice_('ALBARANES', Utilities.formatDate(new Date(), 'Europe/Madrid', 'yyyy'));
   if (!id) return [];

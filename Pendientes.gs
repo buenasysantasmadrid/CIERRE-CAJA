@@ -98,6 +98,7 @@ function leerFaltaFactura_(ss) {
     var a = String(v[i][0] || '');
     if (a === 'Proveedor' && v[i][1] === 'Fecha albarán') { parte = 'faltan'; continue; }
     if (a === 'Proveedor' && v[i][1] === 'Mes') { parte = 'mensual'; continue; }
+    if (/^Factura mensual que falta/.test(a)) { parte = ''; continue; } // título (sin albaranes arriba)
     if (!a || /^TOTAL \(/.test(a) || /^(No hay ninguno|Ninguna)/.test(a)) { if (/^TOTAL/.test(a)) parte = ''; continue; }
     if (parte === 'faltan') {
       var url = (/HYPERLINK\("([^"]+)"/i.exec(fo[i][6] || '') || [])[1] || '';
