@@ -31,25 +31,42 @@ function asegurarActivadorPaqueteContables_() {
   cache.put('activador_contables', '1', 21600);
 }
 
-// Lo que corre el día 5: el mes anterior.
+// Lo que corre el día 5: el mes anterior. Solo el email con lo que falta
+// (05/12/2026, Luciana): los ZIP se hacen al pinchar HASTA AQUÍ (HastaAqui.gs).
 function prepararPaqueteContables() {
   var hoy = new Date();
   var mes = new Date(hoy.getFullYear(), hoy.getMonth() - 1, 1, 12);
-  return paqueteContables_(Utilities.formatDate(mes, 'Europe/Madrid', 'yyyy-MM'), true);
+  return paqueteContables_(Utilities.formatDate(mes, 'Europe/Madrid', 'yyyy-MM'), true, true);
+}
+
+// "Hasta aquí" de cada mes: el momento en que se mandó su paquete. Lo que
+// llega después va en el paquete del mes siguiente. Sin envío guardado: el
+// día 6 del mes siguiente (como antes).
+function corteContables_(anio, mmNum) {
+  var t = PropertiesService.getScriptProperties().getProperty('contables_corte_' + anio + '-' + ('0' + mmNum).slice(-2));
+  return t ? new Date(Number(t)) : new Date(Number(anio), Number(mmNum), 6);
 }
 
 // periodo: "AAAA-MM". conEmail: manda el email (Claude puede prepararlo sin él).
-function paqueteContables_(periodo, conEmail) {
+// soloTexto: el aviso del día 5, sin ZIP ni Excel. hastaAqui: este envío es el
+// corte del mes (lo que llegue después va al mes siguiente).
+function paqueteContables_(periodo, conEmail, soloTexto, hastaAqui) {
   if (!/^\d{4}-\d{2}$/.test(String(periodo))) return { ok: false, error: 'Mes no válido' };
   var anio = periodo.slice(0, 4), mm = periodo.slice(5, 7);
   var raiz = DriveApp.getFolderById(CARPETA_FACTURAS_ID_);
-  var salida = carpetaHija_(carpetaHija_(raiz, CONTABLES_CARPETA_), periodo);
-  var viejos = salida.getFiles();
-  while (viejos.hasNext()) viejos.next().setTrashed(true);
+  var salida = soloTexto ? null : carpetaHija_(carpetaHija_(raiz, CONTABLES_CARPETA_), periodo);
+  if (salida) {
+    var viejos = salida.getFiles();
+    while (viejos.hasNext()) viejos.next().setTrashed(true);
+  }
 
-  // El día 5 se manda todo a los contables (05/12/2026, Luciana): lo que llega
-  // después del día 5 del mes siguiente va en el paquete del mes siguiente.
-  var corte = new Date(Number(anio), Number(mm), 6); // día 6 del mes siguiente, 0:00
+  // Corte: al pinchar HASTA AQUÍ es ahora (salvo que el mes siguiente ya se
+  // haya mandado: entonces se queda el de antes, para no repetir facturas).
+  var props = PropertiesService.getScriptProperties();
+  var sig = new Date(Number(anio), Number(mm), 1);
+  var sigYaMandado = !!props.getProperty('contables_corte_' + Utilities.formatDate(sig, 'Europe/Madrid', 'yyyy-MM'));
+  var corte = (hastaAqui && !sigYaMandado) ? new Date() : corteContables_(anio, Number(mm));
+  if (soloTexto && !props.getProperty('contables_corte_' + periodo)) corte = new Date();
   var todosMes = pdfsDelMes_(raiz, anio, mm);
   var archivos = todosMes.filter(function (a) { return a.archivo.getDateCreated() < corte; });
   var tardeMes = todosMes.filter(function (a) { return a.archivo.getDateCreated() >= corte; });
@@ -62,13 +79,13 @@ function paqueteContables_(periodo, conEmail) {
   // Y las del mes anterior que llegaron después de su día 5 entran aquí.
   var mesAnt = new Date(Number(anio), Number(mm) - 2, 1);
   var anioAnt = String(mesAnt.getFullYear()), mmAnt = ('0' + (mesAnt.getMonth() + 1)).slice(-2);
-  var corteAnt = new Date(Number(anio), Number(mm) - 1, 6);
+  var corteAnt = corteContables_(anioAnt, Number(mmAnt));
   var tardeAnt = pdfsDelMes_(raiz, anioAnt, mmAnt).filter(function (a) { return a.archivo.getDateCreated() >= corteAnt; });
   if (tardeAnt.length) {
     var nombreAnt = MESES_MAYUS_[mesAnt.getMonth()].toLowerCase();
     facturasConPdf_(anioAnt, mmAnt, tardeAnt).forEach(function (f) {
       if (f.pdf !== 'Sí' || / — factura del mes \(/.test(f.proveedor)) return;
-      f.proveedor += ' (de ' + nombreAnt + ', llegó después del día 5)';
+      f.proveedor += ' (de ' + nombreAnt + ', llegó después de mandarlo)';
       facturas.push(f);
     });
     archivos = archivos.concat(tardeAnt);
@@ -109,6 +126,16 @@ function paqueteContables_(periodo, conEmail) {
   var titulo = 'Facturas ' + nombreMes + ' ' + anio;
   // El archivo que va con los ZIP es el INFORME MES de ALBARANES (05/12/2026,
   // Luciana). Si fallara, el Excel de antes.
+  if (soloTexto) {
+    var sinPdfT = facturas.filter(function (f) { return f.pdf === 'NO' && !noAvisarFaltaFactura_(f.proveedor, f.total); });
+    var difs = [];
+    try {
+      var ssA = SpreadsheetApp.openById(buscarEnIndice_('ALBARANES', anio));
+      difs = diferenciasFacturasDelMes_(ssA, Number(anio)).filter(function (x) { return x.mes === Number(mm) - 1; });
+    } catch (errD) { Logger.log('Diferencias: ' + errD); }
+    if (conEmail) mandarEmailFaltaContables_(nombreMes + ' ' + anio, facturas, sinPdfT, pend, difs);
+    return { ok: true, soloTexto: true, periodo: periodo, facturas: facturas.length, sinPdf: sinPdfT.length, esperan: pend.esperanMes.length, diferencias: difs.length, sinPagar: pend.sinPagar.length };
+  }
   var excel;
   try { excel = informeMesXlsx_(anio, Number(mm) - 1, salida, 'Informe ' + nombreMes.toLowerCase() + ' ' + anio); }
   catch (err) {
@@ -144,6 +171,8 @@ function paqueteContables_(periodo, conEmail) {
   res.sinFacturaNunca = pend.nuncaMes.length;
   res.sinPagar = pend.sinPagar.length;
   if (conEmail) mandarEmailContables_(titulo, res, sinPdf, facturas, zips, excel.archivo, pend);
+  if (hastaAqui) props.setProperty('contables_corte_' + periodo, String(corte.getTime()));
+  res.hastaAqui = Utilities.formatDate(corte, 'Europe/Madrid', 'dd/MM HH:mm');
   return res;
 }
 
@@ -360,7 +389,7 @@ function mandarEmailContables_(titulo, res, sinPdf, facturas, zips, excel, pend)
       '<p style="margin:0 0 6px;font-size:13px;color:#666">' + (adjuntar ? 'Van adjuntos en este email: el ZIP con los PDF y el Excel. También en Drive:' : 'Pesan demasiado para adjuntarlos (' + Math.round(peso / 1048576) + ' MB): aquí están en Drive.') + '</p>' +
       '<p style="margin:0;font-size:14px;line-height:1.8">' + enlaces + '</p>' +
       '<p style="margin:12px 0 0;font-size:13px"><a href="' + res.carpeta + '" style="color:#2471a3">Abrir la carpeta</a></p>' +
-      '<p style="margin-top:32px;color:#aaa;font-size:11px">Se prepara el día 5 de cada mes con lo del mes anterior.</p></div>'
+      '<p style="margin-top:32px;color:#aaa;font-size:11px">Se prepara al pinchar HASTA AQUÍ en ALBARANES › INFORME MES. Para mandarlo otra vez, pincha de nuevo.</p></div>'
   });
 }
 
@@ -380,6 +409,7 @@ function informeMesXlsx_(anio, mesIndex, carpeta, titulo) {
   r.setValues(r.getValues()); // sin fórmulas ni desplegables
   copia.getRange('A1:F3').clearDataValidations();
   copia.getRange('D2:E2').clearContent(); // "Actualizar"
+  copia.getRange('G1:J3').breakApart().clear(); // "Descargar en Excel" y el botón HASTA AQUÍ
   // Sin "ALBARANES QUE ESPERAN FACTURA": eso va solo en el email (05/12/2026, Luciana).
   var colA = copia.getRange(1, 1, copia.getLastRow(), 1).getValues();
   for (var i = 0; i < colA.length; i++) {
@@ -402,4 +432,37 @@ function informeMesXlsx_(anio, mesIndex, carpeta, titulo) {
   var archivo = carpeta.createFile(blob.copyBlob());
   DriveApp.getFileById(nuevo.getId()).setTrashed(true);
   return { blob: blob, archivo: archivo };
+}
+
+// Email del día 5: solo texto, con lo que falta para cerrar el mes.
+function mandarEmailFaltaContables_(titulo, facturas, sinPdf, pend, difs) {
+  var esc = function (s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); };
+  var total = facturas.reduce(function (s, f) { return s + f.total; }, 0);
+  var tabla = function (color, titulo2, filas, vacio) {
+    var h = '<h2 style="margin:24px 0 6px;font-size:16px;color:' + color + '">' + titulo2 + ' <span style="font-weight:normal;color:#888">(' + filas.length + ')</span></h2>';
+    if (!filas.length) return h + '<p style="margin:0;color:#1e8449;font-size:13px">✔ ' + vacio + '</p>';
+    return h + '<table style="border-collapse:collapse;width:100%;font-size:14px;border-left:4px solid ' + color + '">' + filas.map(function (f, i) {
+      return '<tr style="background:' + (i % 2 ? '#fff' : '#f7f7f7') + '"><td style="padding:7px 10px;font-weight:bold">' + esc(f[0]) + '</td>' +
+        '<td style="padding:7px 10px;color:#999;font-size:12px">' + (f[2] || '') + '</td>' +
+        '<td style="padding:7px 10px;text-align:right;white-space:nowrap">' + f[1] + '</td></tr>';
+    }).join('') + '</table>';
+  };
+  var mensual = pend.esperanMes.filter(function (x) { return /FALTA LA FACTURA DEL MES/.test(x.proveedor + ' ' + (x.numero || '')); });
+  var esperan = pend.esperanMes.filter(function (x) { return mensual.indexOf(x) === -1; });
+  var cuerpo =
+    tabla('#c0392b', '📄 Facturas cargadas cuyo PDF no me llegó por email', sinPdf.map(function (f) { return [f.proveedor + (f.numero ? ' nº ' + f.numero : ''), euros_(f.total), fechaCorta_(f.fecha)]; }), 'Todas tienen su PDF.') +
+    tabla('#e67e22', '🧾 Falta la factura del mes', mensual.map(function (x) { return [x.proveedor.replace(/ — FALTA LA FACTURA DEL MES.*/, ''), euros_(x.total), '']; }), 'Están todas.') +
+    tabla('#e67e22', '📦 Albaranes que esperan factura', esperan.map(function (x) { return [x.proveedor + (x.numero ? ' · ' + x.numero : ''), euros_(x.total), x.fecha ? fechaCorta_(x.fecha) : '']; }), 'Ninguno.') +
+    tabla('#2471a3', '💶 Diferencias entre facturas y albaranes', difs.map(function (x) { return [x.proveedor, (x.dif > 0 ? '+' : '') + euros_(x.dif), 'facturas ' + euros_(x.facturas) + ' · albaranes ' + euros_(x.sumaAlbaranes)]; }), 'Cuadran.') +
+    tabla('#2471a3', '💳 Falta pagar', pend.sinPagar.map(function (x) { return [x.proveedor, euros_(x.importe), x.fecha ? fechaCorta_(x.fecha) : '']; }), 'Todo pagado.');
+  MailApp.sendEmail({
+    to: 'lfisbein@gmail.com,info@buenasysantas.es',
+    subject: titulo + ': lo que falta antes de mandar a los contables',
+    body: titulo + ': lo que falta antes de mandar a los contables. Cuando esté, pincha HASTA AQUÍ en ALBARANES › INFORME MES.',
+    htmlBody: '<div style="font-family:Arial,Helvetica,sans-serif;max-width:640px;color:#222">' +
+      '<h1 style="font-size:20px;margin:0 0 6px">' + esc(titulo) + ': lo que falta</h1>' +
+      '<p style="margin:0;font-size:14px">Esto es lo que falta para cerrar el mes. Cuando esté, pincha <b>HASTA AQUÍ</b> en ALBARANES › INFORME MES y te mando los ZIP.</p>' +
+      cuerpo +
+      '<div style="background:#e6f4ea;border-radius:8px;padding:12px;margin-top:22px;font-size:14px">Hoy hay <b>' + facturas.length + ' facturas</b> (' + euros_(total) + '). Cuando todo esté bien → <b>HASTA AQUÍ</b>.</div></div>'
+  });
 }

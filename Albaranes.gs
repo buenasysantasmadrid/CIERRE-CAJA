@@ -1502,6 +1502,7 @@ function alEditarAlbaranes(e) {
     }
     if (e.range.getRow() !== 2) return;
     var col = e.range.getColumn();
+    if (col === 8 || col === 9) { alPincharHastaAqui_(hoja); return; }
     if (col !== 2 && col !== 5) return;
     if (col === 5) hoja.getRange('E2').setValue(false);
     hoja.getRange('A3').setValue('Generando…');
@@ -1558,6 +1559,7 @@ function generarInformeMes_(ss, hoja) {
   var mes = mesDelInforme_(hoja);
   var anio = anioDePlanillaAlbaranes_(ss);
   var ultima = Math.max(hoja.getLastRow(), INFORME_MES_PRIMERA_FILA_);
+  try { asegurarBotonHastaAqui_(hoja); } catch (errB) { Logger.log('Botón HASTA AQUÍ: ' + errB); }
   hoja.getRange(INFORME_MES_PRIMERA_FILA_, 1, ultima - INFORME_MES_PRIMERA_FILA_ + 1, 8).clear();
   if (mes === -1) { hoja.getRange('A3').setValue('Elige un mes en B2.'); return; }
 

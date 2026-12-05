@@ -1059,7 +1059,7 @@ function doGet(e) {
   // ?paqueteContables=AAAA-MM[&email=1]: prepara ya el paquete de ese mes (Contables.gs).
   if (esClaude && parametros.paqueteContables) {
     asegurarActivadorPaqueteContables_();
-    return ContentService.createTextOutput(JSON.stringify(paqueteContables_(String(parametros.paqueteContables), !!parametros.email))).setMimeType(ContentService.MimeType.JSON);
+    return ContentService.createTextOutput(JSON.stringify(paqueteContables_(String(parametros.paqueteContables), !!parametros.email, !!parametros.soloTexto, !!parametros.email && !parametros.soloTexto))).setMimeType(ContentService.MimeType.JSON);
   }
   // ?revisarAlbaranes=AAAA: repetidos, sin pagar y albaranes sin factura (RevisionAlbaranes.gs).
   if (esClaude && parametros.revisarAlbaranes) {
