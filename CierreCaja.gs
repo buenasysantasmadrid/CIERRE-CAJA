@@ -992,6 +992,9 @@ function doGet(e) {
   }
   // ?tarjetasBanco=1: pasa ya lo del banco a Contabilidad (TarjetasBanco.gs).
   // ?anadirTpv1Banco=AAAA[&probar=1]: columnas del TPV 1 banco en Contabilidad.
+  if (esClaude && parametros.compartirPlanillas) {
+    return ContentService.createTextOutput(JSON.stringify(compartirPlanillasDelAnio_(String(parametros.compartirPlanillas)))).setMimeType(ContentService.MimeType.JSON);
+  }
   if (esClaude && parametros.anadirTpv1Banco) {
     return ContentService.createTextOutput(JSON.stringify(anadirTpv1BancoContabilidad_(String(parametros.anadirTpv1Banco), !!parametros.probar))).setMimeType(ContentService.MimeType.JSON);
   }

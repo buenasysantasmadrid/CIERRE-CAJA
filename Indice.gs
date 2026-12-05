@@ -268,8 +268,34 @@ function obtenerOCrearPlanilla_(tipo, periodo) {
     catch (errProteger) { Logger.log('No se pudo proteger "' + nombre + '": ' + errProteger); }
   }
 
+  // La hoja BANCO (de buenasysantasmadrid) lee la caja de cada mes: sin
+  // compartirla, DATÁFONOS y las tarjetas de Contabilidad se paran (pasó con
+  // diciembre de 2026).
+  try { compartirConBuenas_(id); } catch (errComp) { Logger.log('No se pudo compartir "' + nombre + '": ' + errComp); }
+
   registrarEnIndice_(tipo, periodo, id, nombre);
   return id;
+}
+
+var CUENTA_BUENAS_ = 'buenasysantasmadrid@gmail.com';
+function compartirConBuenas_(id) {
+  var archivo = DriveApp.getFileById(id);
+  var ya = archivo.getEditors().concat([archivo.getOwner()]).some(function (u) { return u && u.getEmail() === CUENTA_BUENAS_; });
+  if (!ya) archivo.addEditor(CUENTA_BUENAS_);
+  return !ya;
+}
+
+// Claude (GET ?compartirPlanillas=AAAA): comparte con buenasysantasmadrid las
+// planillas del Índice de ese año que todavía no lo están.
+function compartirPlanillasDelAnio_(anio) {
+  var hechas = [], fallos = [];
+  ['CIERRE_CAJA', 'CONTABILIDAD', 'ALBARANES', 'GLOVO'].forEach(function (tipo) {
+    planillasDelTipo_(tipo).forEach(function (p) {
+      if (String(p.periodo || '').indexOf(String(anio)) !== 0) return;
+      try { if (compartirConBuenas_(p.id)) hechas.push(tipo + ' ' + p.periodo); } catch (e) { fallos.push(tipo + ' ' + p.periodo + ': ' + e.message); }
+    });
+  });
+  return { ok: true, compartidas: hechas, fallos: fallos };
 }
 
 // Conecta el onEdit de este proyecto a una planilla mensual de Cierre de
