@@ -50,6 +50,7 @@ var PENDIENTES_SECCIONES_ = [
   ['mensual', 'Falta la factura del mes', '#16a085'],
   ['albaran', 'Albaranes que esperan su factura', '#16a085'],
   ['habitual', '¿Falta alguna factura? (suele llegar cada mes)', '#b03a2e'],
+  ['semanal', '¿Falta la factura de alguna semana? (llega todas las semanas)', '#b03a2e'],
   ['sinpdf', 'Facturas sin PDF en Drive', '#7f8c8d'],
   ['mal', 'PDF que se ven mal (volver a escanear)', '#7f8c8d'],
   ['carne', 'Carne por confirmar (elegir el producto en la pestaña POR CONFIRMAR de la Comparativa)', '#7b241c'],
@@ -259,6 +260,16 @@ function escribirPendientes_(ss, anio, faltan, mensuales) {
       });
     });
   } catch (err) { log('sin PDF', err); }
+
+  // 5a. Proveedores que traen factura todas las semanas (05/12/2026, Luciana:
+  // "si echas en falta una semana, avísame: lo mismo me faltó enviarla").
+  try {
+    semanasSinFactura_(ss, Number(anio)).forEach(function (x) {
+      poner('semanal', x.proveedor, x.lunes, '', '', 'La semana del ' + Utilities.formatDate(x.lunes, 'Europe/Madrid', 'dd/MM') + ' al ' + Utilities.formatDate(x.domingo, 'Europe/Madrid', 'dd/MM') +
+        ' no hay nada (las ' + x.antes + ' de las 6 semanas anteriores, sí). ¿Faltó enviar la factura?', '',
+        'semanal|' + x.clave + '|' + Utilities.formatDate(x.lunes, 'Europe/Madrid', 'yyyy-MM-dd'));
+    });
+  } catch (err) { log('semanas sin factura', err); }
 
   // 5b. Facturas del mes (Pollería, Mercandalucía, Las 3B...: pueden ser 1 o 2
   // en el mes; 05/12/2026, Luciana): cuando el mes ya terminó, la suma de sus
@@ -520,5 +531,38 @@ function diferenciasFacturasDelMes_(ss, anio) {
         facturas: sumaF, sumaAlbaranes: sumaA, albaranes: filas.length, dif: dif, url: lista[0].url || '' });
     });
   }
+  return r;
+}
+
+// Semanas (de lunes a domingo, desde noviembre de 2026, terminadas hace 3 días
+// o más) en que un proveedor de los que vienen cada semana no tiene nada en
+// ALBARANES. "Cada semana" = algo en 5 de las 6 semanas anteriores.
+var SEMANAL_DESDE_ = new Date(2026, 10, 2); // lunes 2/11/2026
+var SEMANAL_FUERA_ = ['VARIOS', 'SUPER', 'SERVICIOS', 'EXTRAS', 'FC VYR', 'GLOVO', 'NOO'];
+function semanasSinFactura_(ss, anio) {
+  var hoy = new Date(), r = [];
+  var lunesDe = function (d) { var x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() - (x.getDay() + 6) % 7); return x; };
+  var k = function (d) { return Utilities.formatDate(d, 'Europe/Madrid', 'yyyy-MM-dd'); };
+  var limite = new Date(hoy.getTime() - 3 * 86400000);
+  ss.getSheets().forEach(function (h) {
+    var nombre = h.getName(), clave = normalizarClave_(nombre);
+    if (ALBARANES_PESTANAS_EXCLUIDAS_.indexOf(nombre) > -1 || SEMANAL_FUERA_.indexOf(clave) > -1 || nombre === INFORME_MES_PESTANA_) return;
+    if (INFORME_MES_FACTURA_MENSUAL_.indexOf(clave) > -1) return; // albaranes diarios + factura del mes
+    var semanas = {};
+    for (var m = 8; m <= hoy.getMonth() || (anio < hoy.getFullYear() && m <= 11); m++) {
+      var b;
+      try { b = filasDelMesAlbaranes_(h, m); } catch (e) { b = null; }
+      if (!b) continue;
+      b.filas.forEach(function (f) { if (f.fecha && f.importe) semanas[k(lunesDe(f.fecha))] = true; });
+    }
+    for (var lunes = new Date(SEMANAL_DESDE_); ; lunes = new Date(lunes.getFullYear(), lunes.getMonth(), lunes.getDate() + 7)) {
+      var domingo = new Date(lunes.getFullYear(), lunes.getMonth(), lunes.getDate() + 6);
+      if (domingo > limite || lunes.getFullYear() > anio) break;
+      if (semanas[k(lunes)]) continue;
+      var antes = 0;
+      for (var i = 1; i <= 6; i++) if (semanas[k(new Date(lunes.getFullYear(), lunes.getMonth(), lunes.getDate() - 7 * i))]) antes++;
+      if (antes >= 5) r.push({ proveedor: nombre, clave: clave, lunes: lunes, domingo: domingo, antes: antes });
+    }
+  });
   return r;
 }
