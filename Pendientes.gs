@@ -57,6 +57,7 @@ var PENDIENTES_SECCIONES_ = [
   ['precios', 'Precios dudosos (no cambian ningún precio: ver la pestaña PRECIOS del Índice)', '#6c3483'],
   ['sinpagar', 'Falta pagar', '#2471a3'],
   ['banco', 'Pagado por banco y sin factura', '#1a5276'],
+  ['tpv', 'Tarjetas: días que no cuadran con el banco', '#1a5276'],
   ['error', 'Errores de la app (última semana)', '#c0392b']
 ];
 
@@ -271,6 +272,14 @@ function escribirPendientes_(ss, anio, faltan, mensuales) {
         'semanal|' + x.clave + '|' + Utilities.formatDate(x.lunes, 'Europe/Madrid', 'yyyy-MM-dd'));
     });
   } catch (err) { log('semanas sin factura', err); }
+
+  // 5c. Tarjetas que no cuadran con lo que ingresó el banco (TarjetasBanco.gs).
+  try {
+    tarjetasDudosas_().forEach(function (x) {
+      var p = x.k.split('-');
+      poner('tpv', 'TPV ' + x.t, new Date(+p[0], +p[1] - 1, +p[2], 12), '', '', x.texto + '. Mirar BANCO › DATÁFONOS y la fila del día en Contabilidad.', '', 'tpv|' + x.t + '|' + x.k);
+    });
+  } catch (err) { log('tarjetas del banco', err); }
 
   // 5b. Facturas del mes (Pollería, Mercandalucía, Las 3B...: pueden ser 1 o 2
   // en el mes; 05/12/2026, Luciana): cuando el mes ya terminó, la suma de sus

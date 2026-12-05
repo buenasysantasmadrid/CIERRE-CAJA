@@ -991,6 +991,10 @@ function doGet(e) {
     return ContentService.createTextOutput(JSON.stringify({ ok: true, valores: rngVer.getDisplayValues(), formulas: rngVer.getFormulas() })).setMimeType(ContentService.MimeType.JSON);
   }
   // ?tarjetasBanco=1: pasa ya lo del banco a Contabilidad (TarjetasBanco.gs).
+  // ?anadirTpv1Banco=AAAA[&probar=1]: columnas del TPV 1 banco en Contabilidad.
+  if (esClaude && parametros.anadirTpv1Banco) {
+    return ContentService.createTextOutput(JSON.stringify(anadirTpv1BancoContabilidad_(String(parametros.anadirTpv1Banco), !!parametros.probar))).setMimeType(ContentService.MimeType.JSON);
+  }
   if (esClaude && parametros.tarjetasBanco) {
     return ContentService.createTextOutput(JSON.stringify(tarjetasBancoEnContabilidad_(parametros.tarjetasBanco === 'mirar', parametros.tarjetasBanco === 'corregir'))).setMimeType(ContentService.MimeType.JSON);
   }
@@ -2841,15 +2845,15 @@ function colorearObjetivosContabilidad_(hoja, anio, mesIndex) {
 //    en las pestañas con esas columnas (T2 y U2 dicen "TPV ..."). Devuelve si
 //    la pintó.
 var COLOR_DIFERENCIA_TPV_ = '#f4c7c3';
-var RANGO_DIFERENCIA_TPV_ = 'T3:U33';
+var RANGO_DIFERENCIA_TPV_ = 'V3:X33'; // % de TPV 1, 2 y 3 (05/12/2026; antes T3:U33)
 var MAXIMO_DIFERENCIA_TPV_ = 0.005;
 
 function colorearDiferenciasTpvContabilidad_(hoja) {
-  if (hoja.getMaxColumns() < 21) return false;
-  var enc = hoja.getRange('T2:U2').getValues()[0];
+  if (hoja.getMaxColumns() < 24) return false;
+  var enc = hoja.getRange('V2:X2').getValues()[0];
   if (!enc.every(function (x) { return /^TPV/.test(normalizarClave_(x)); })) return false;
   var reglas = hoja.getConditionalFormatRules().filter(function (regla) {
-    return !regla.getRanges().some(function (r) { return r.getA1Notation() === RANGO_DIFERENCIA_TPV_; });
+    return !regla.getRanges().some(function (r) { var a = r.getA1Notation(); return a === RANGO_DIFERENCIA_TPV_ || /^[T-X]3:[T-X]33$/.test(a); });
   });
   reglas.push(SpreadsheetApp.newConditionalFormatRule()
     .whenNumberGreaterThan(MAXIMO_DIFERENCIA_TPV_)
