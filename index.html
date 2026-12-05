@@ -1602,7 +1602,69 @@
         linea('− Retiros', fmt(retiros)) +
         linea('= Debería haber', fmt(esperado), 'total') +
         linea('Contado', fmt(contado)) +
-      '</div>';
+      '</div>' +
+      (Math.abs(dif) < 0.005 ? '' : pistasDiferenciaControl(t, d, dif, ingresos + gastos + retiros > 0.004));
+  }
+
+  // ¿Dónde está la diferencia del control? (05/12/2026, Luciana: "me salían
+  // 4 € y era que no había puesto el blíster de 0,10 €"). Se compara cada
+  // casilla con el último control contado antes (en Noche, el de Mediodía; si
+  // no, el último de los días anteriores). Sin movimientos en el turno: todo
+  // lo que cambió. Con pagos, ingresos o retiros: solo lo obvio (la casilla
+  // que da justo la diferencia, un blíster que falta, 22 en vez de 12).
+  function controlAnterior(t){
+    if(t === 'noche' && state.mediodia && hayConteo(state.mediodia.fondoConteo)) return { d: state.mediodia.fondoConteo, cuando: 'el control de Mediodía de hoy' };
+    var store = getDiasStore(), p = String(state.fecha).split('-');
+    for(var i = 1; i <= 15; i++){
+      var f = new Date(+p[0], +p[1] - 1, +p[2] - i);
+      var k = f.getFullYear() + '-' + ('0' + (f.getMonth() + 1)).slice(-2) + '-' + ('0' + f.getDate()).slice(-2);
+      var dia = store[k];
+      if(!dia) continue;
+      var etq = ('0' + f.getDate()).slice(-2) + '/' + ('0' + (f.getMonth() + 1)).slice(-2);
+      if(dia.noche && hayConteo(dia.noche.fondoConteo)) return { d: dia.noche.fondoConteo, cuando: 'el control de Noche del ' + etq };
+      if(dia.mediodia && hayConteo(dia.mediodia.fondoConteo)) return { d: dia.mediodia.fondoConteo, cuando: 'el control de Mediodía del ' + etq };
+    }
+    return null;
+  }
+  function pistasDiferenciaControl(t, d, dif, huboMovimientos){
+    var ant = controlAnterior(t);
+    if(!ant) return '';
+    var a = ant.d, cambios = [];
+    var cnt = function(obj, v){ return Math.round(num((obj || {})[v])); };
+    var nombreM = function(v){ return v >= 1 ? v + ' €' : v.toFixed(2).replace('.', ',') + ' €'; };
+    BILLETES.forEach(function(v){ cambios.push({ txt: 'Billetes de ' + v + ' €', antes: cnt(a.billetes, v), ahora: cnt(d.billetes, v), unidad: v }); });
+    MONEDAS.forEach(function(v){
+      cambios.push({ txt: 'Monedas sueltas de ' + nombreM(v), antes: cnt(a.monedasSueltas, v), ahora: cnt(d.monedasSueltas, v), unidad: v });
+      cambios.push({ txt: 'Blísteres de ' + nombreM(v), antes: cnt(a.monedasBlister, v), ahora: cnt(d.monedasBlister, v), unidad: ROLL_VALUE[v] || 0, blister: true });
+    });
+    cambios = cambios.filter(function(c){ return c.antes !== c.ahora; });
+    cambios.forEach(function(c){ c.valor = Math.round((c.ahora - c.antes) * c.unidad * 100) / 100; });
+    var justo = function(c){ return Math.abs(c.valor - dif) < 0.005; };
+    var texto = function(c, porque){
+      var n = Math.abs(c.ahora - c.antes);
+      return '<div style="padding:3px 0;"><b>' + c.txt + ':</b> ' + c.antes + ' → ' + c.ahora +
+        ' <span style="color:' + (c.valor < 0 ? '#b3261e' : '#137333') + ';font-weight:600;">(' + (c.valor < 0 ? 'faltan ' : 'sobran ') + fmt(Math.abs(c.valor)) + ')</span>' +
+        (porque ? '<br><span style="font-size:.8rem;color:#555;">' + porque + '</span>' : '') + '</div>';
+    };
+    var lineas = [];
+    if(!huboMovimientos){
+      // Sin movimientos: todo lo que cambió, primero lo que da justo la diferencia.
+      cambios.sort(function(x, y){ return (justo(y) ? 1 : 0) - (justo(x) ? 1 : 0) || Math.abs(y.valor) - Math.abs(x.valor); });
+      lineas = cambios.map(function(c){ return texto(c, justo(c) ? '← es justo la diferencia' : ''); });
+      if(!lineas.length) lineas = ['<div>Todo está igual que en ' + ant.cuando + ': la diferencia viene de otra cosa (¿un gasto o un retiro sin anotar?).</div>'];
+    } else {
+      cambios.forEach(function(c){
+        var digito = !c.blister && c.antes > 0 && Math.abs(c.ahora - c.antes) >= 10 && (c.ahora - c.antes) % 10 === 0;
+        if(justo(c)) lineas.push(texto(c, '← es justo la diferencia: ¿está bien contado?'));
+        else if(c.blister && c.ahora < c.antes) lineas.push(texto(c, '¿Falta poner un blíster?'));
+        else if(digito) lineas.push(texto(c, '¿Seguro que son ' + c.ahora + '? La otra vez había ' + c.antes + '.'));
+      });
+      if(!lineas.length) return '';
+    }
+    return '<div style="margin-top:10px;background:#fff;border:2px solid #1a73e8;border-radius:10px;padding:10px;font-size:.9rem;">' +
+      '<div style="font-weight:700;color:#1a73e8;margin-bottom:4px;">¿Dónde está la diferencia?</div>' +
+      '<div style="font-size:.78rem;color:#666;margin-bottom:6px;">Comparado con ' + ant.cuando + (huboMovimientos ? ' (en este turno hubo pagos o movimientos: solo lo que parece un error)' : '') + '.</div>' +
+      lineas.join('') + '</div>';
   }
 
   function abrirCierre(t){
