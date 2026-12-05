@@ -186,12 +186,12 @@ function documentosAlbaranes_(anio) {
         var desdeMensual = MENSUAL_DESDE_[clave];
         if (desdeMensual && anio + '-' + ('0' + (mes + 1)).slice(-2) < desdeMensual) albaranesMes = [];
         // Con la(s) factura(s) del mes ya en Drive (pueden ser 1 o 2), sus
-        // albaranes no esperan factura: DOCUMENTO = FACTURA (05/12/2026, Luciana).
+        // albaranes no esperan factura (05/12/2026, Luciana). En J siguen como
+        // ALBARÁN: el papel es un albarán.
         if (albaranesMes.length && !trimestral) {
           var mm = anio + '-' + ('0' + (mes + 1)).slice(-2);
           var yaFacturado = docs.some(function (d) { return d.carpeta === clave && d.desc === 'factura' && (d.mes === mes || d.fecha.slice(0, 7) === mm); });
           if (yaFacturado) {
-            albaranesMes.forEach(function (x) { colJ[x.fila][0] = 'FACTURA'; cuenta['ALBARÁN']--; cuenta.FACTURA++; });
             albaranesMes = [];
           }
         }

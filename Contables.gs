@@ -380,6 +380,20 @@ function informeMesXlsx_(anio, mesIndex, carpeta, titulo) {
   r.setValues(r.getValues()); // sin fórmulas ni desplegables
   copia.getRange('A1:F3').clearDataValidations();
   copia.getRange('D2:E2').clearContent(); // "Actualizar"
+  // Sin "ALBARANES QUE ESPERAN FACTURA": eso va solo en el email (05/12/2026, Luciana).
+  var colA = copia.getRange(1, 1, copia.getLastRow(), 1).getValues();
+  for (var i = 0; i < colA.length; i++) {
+    if (/^ALBARANES QUE ESPERAN FACTURA/.test(String(colA[i][0]))) {
+      var desde = i; // la fila vacía de antes también
+      if (desde > 0 && !String(colA[desde - 1][0])) desde--;
+      var hasta = colA.length;
+      for (var j = i + 1; j < colA.length; j++) if (/^SIN FACTURA NUNCA/.test(String(colA[j][0]))) { hasta = j - 1; break; }
+      copia.deleteRows(desde + 1, hasta - desde);
+      break;
+    }
+  }
+  var a3 = String(copia.getRange('A3').getValue()).replace(/ · \d+ esperan factura \(al final\)/, '');
+  copia.getRange('A3').setValue(a3);
   SpreadsheetApp.flush();
   var resp = UrlFetchApp.fetch('https://docs.google.com/spreadsheets/d/' + nuevo.getId() + '/export?format=xlsx', {
     headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }
