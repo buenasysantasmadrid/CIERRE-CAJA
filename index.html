@@ -5403,6 +5403,15 @@
     var nuevo = document.querySelector(sel);
     if(nuevo && nuevo !== document.activeElement){ try{ nuevo.focus({ preventScroll: true }); }catch(e){} }
   }
+  // Mientras se escribe en una casilla no se traen cambios del Sheet (en el
+  // móvil, volver a poner el cursor no reabre el teclado): se traen en la
+  // vuelta siguiente, cuando ya no se esté escribiendo.
+  function escribiendoEnCasilla(){
+    var el = document.activeElement;
+    if(!el || !document.hasFocus()) return false;
+    if(el.tagName === 'TEXTAREA' || el.tagName === 'SELECT') return true;
+    return el.tagName === 'INPUT' && !/^(button|submit|checkbox|radio|file)$/i.test(el.type);
+  }
   function aplicarEstadoATurnos(saltarAutoFondoFijo){
     conservandoCursor(function(){ aplicarEstadoATurnos_(saltarAutoFondoFijo); });
   }
@@ -7283,7 +7292,7 @@
         // El día en pantalla: solo si no hay nada de acá sin subir ni se
         // está escribiendo justo ahora. (Si todavía no está en el móvil, la
         // app está arrancando: va al guardado y al abrirse ya lo encuentra.)
-        if(state._sinSubir || Date.now() - ultimaEdicionLocalEn < MARGEN_EDICION_LOCAL_MS) return;
+        if(state._sinSubir || Date.now() - ultimaEdicionLocalEn < MARGEN_EDICION_LOCAL_MS || escribiendoEnCasilla()) return;
         if(ponerTurnosDelSheet(state, remoto)){
           aplicarEstadoATurnos(true);
           guardarDiaActual();
@@ -7442,6 +7451,7 @@
           if(!data || !data.ok || !data.encontrado) return;
           if(state.fecha !== fechaAlMomento) return; // cambió de día mientras se consultaba
           if(Date.now() - ultimaEdicionLocalEn < MARGEN_EDICION_LOCAL_MS) return; // por las dudas, no interrumpir una edición reciente
+          if(escribiendoEnCasilla()) return; // con el cursor en una casilla, se trae en la vuelta siguiente
           // Cambios de este dispositivo que todavía no llegaron al Sheet: si
           // otro dispositivo guardó algo después, se juntan las dos cosas
           // ya (sin esperar a que el Sheet rechace el envío); si no, solo se
