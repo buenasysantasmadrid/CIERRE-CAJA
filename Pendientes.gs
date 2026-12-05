@@ -262,7 +262,7 @@ function escribirPendientes_(ss, anio, faltan, mensuales) {
   // facturas tiene que ser igual a la de sus albaranes. Si no, se avisa.
   try {
     diferenciasFacturasDelMes_(ss, Number(anio)).forEach(function (x) {
-      poner('diferencia', x.proveedor, new Date(x.anio, x.mes, 1), x.numeros, x.dif,
+      poner('diferencia', x.proveedor, new Date(x.anio, x.mes, 1, 12), x.numeros, x.dif,
         'Facturas de ' + PENDIENTES_MESES_[x.mes] + ' (' + x.n + '): ' + euros_(x.facturas) + ' · sus ' + x.albaranes + ' albaranes: ' + euros_(x.sumaAlbaranes) +
         ' · diferencia ' + (x.dif > 0 ? '+' : '') + euros_(x.dif) + (x.dif > 0 ? ' (las facturas son más)' : ' (falta facturar o falta una factura)'),
         x.url, 'mensualdif|' + x.clave + '|' + x.anio + '-' + x.mes + '|' + x.facturas.toFixed(2) + '|' + x.sumaAlbaranes.toFixed(2),

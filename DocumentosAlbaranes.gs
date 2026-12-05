@@ -109,7 +109,7 @@ function tipoDocumentoFila_(f, pestanaClave, docs, conDrive) {
   if (f.id.indexOf('pdf-') === 0) return { tipo: 'FACTURA' };
   var d = docDeFila_(docs, f.numero, f.fecha);
   if (d) return { tipo: d.desc === 'albaran' ? 'ALBARÁN' : d.desc === 'ticket' ? 'TICKET' : 'FACTURA', url: d.url };
-  if (/ALBARAN/.test(notas)) return { tipo: 'ALBARÁN' };
+  if (/ALBARAN/.test(notas.replace(/SIN ALBARAN/g, ""))) return { tipo: 'ALBARÁN' };
   // Antes de que hubiera PDF en Drive no se puede saber: con número, factura.
   if (conDrive && FALTAN_ALBARAN_LUEGO_FACTURA_.indexOf(pestanaClave) > -1) return { tipo: 'ALBARÁN' };
   return { tipo: f.numero ? 'FACTURA' : '' };

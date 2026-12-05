@@ -1592,7 +1592,7 @@ function generarInformeMes_(ss, hoja) {
       var filaInforme = [fecha, detalle ? nombre + ' — ' + detalle : nombre, factura, Math.round((total - iva) * 100) / 100, iva, total];
       if (esMensual) { filaInforme[2] = factura ? 'albarán ' + factura : 'albarán'; albaranesMes.push(filaInforme); return; }
       if (/SIN FACTURA/.test(notas)) { filaInforme[2] = 'sin factura nunca'; nunca.push(filaInforme); return; }
-      if (!factura || /ALBARAN/.test(notas)) { filaInforme[2] = factura ? 'albarán ' + factura : 'sin nº'; esperan.push(filaInforme); return; }
+      if (!factura || /ALBARAN/.test(notas.replace(/SIN ALBARAN/g, ""))) { filaInforme[2] = factura ? 'albarán ' + factura : 'sin nº'; esperan.push(filaInforme); return; }
       filas.push(filaInforme);
     });
     if (esMensual && albaranesMes.length) {

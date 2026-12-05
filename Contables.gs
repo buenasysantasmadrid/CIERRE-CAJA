@@ -54,11 +54,31 @@ function paqueteContables_(periodo, conEmail) {
   // facturas de diciembre sin pagar).
   var finMes = periodo + '-31';
   pend.sinPagar = pend.sinPagar.filter(function (x) { return !x.fecha || String(x.fecha).slice(0, 10) <= finMes; });
+  // Los de factura del mes (Iberolactal, Pollería...) se pagan todos juntos
+  // (Iberolactal el día 10 del mes siguiente): una línea por mes (05/12/2026, Luciana).
+  var juntosP = {}, sueltosP = [];
+  pend.sinPagar.forEach(function (x) {
+    var clave = normalizarClave_(x.pestana || x.proveedor);
+    var f = String(x.fecha || '').slice(0, 7);
+    if (INFORME_MES_FACTURA_MENSUAL_.indexOf(clave) === -1 || !f) { sueltosP.push(x); return; }
+    var j = juntosP[clave + '|' + f] = juntosP[clave + '|' + f] || { pestana: x.pestana, clave: clave, mes: f, n: 0, importe: 0, dias: x.dias };
+    j.n++; j.importe += Number(x.importe) || 0;
+    if (x.dias > j.dias) j.dias = x.dias;
+  });
+  Object.keys(juntosP).forEach(function (k) {
+    var j = juntosP[k], mesI = Number(j.mes.slice(5, 7)) - 1;
+    sueltosP.push({ pestana: j.pestana, proveedor: j.pestana + ' — ' + j.n + ' albarán' + (j.n === 1 ? '' : 'es') + ' de ' + MESES_MAYUS_[mesI].toLowerCase() + ' (se pagan juntos' + (j.clave === 'IBEROLACTAL' ? ', el día 10 del mes siguiente' : ' con la factura del mes') + ')',
+      fecha: j.mes + '-01', numero: '', importe: Math.round(j.importe * 100) / 100, dias: j.dias });
+  });
+  sueltosP.sort(function (a, b) { return String(a.fecha) < String(b.fecha) ? -1 : String(a.fecha) > String(b.fecha) ? 1 : 0; });
+  pend.sinPagar = sueltosP;
   pend.albaranes = pend.albaranes.filter(function (x) { return !x.fecha || String(x.fecha).slice(0, 10) <= finMes; });
   // Lo que no es factura (albaranes que esperan factura y sin factura
   // nunca) no va en el Excel de los contables: solo en el email, para la dueña.
   var noFacturas = clasificarMesAlbaranes_(anio, Number(mm) - 1);
-  pend.esperanMes = noFacturas.esperan;
+  // Lo que puede no tener factura (Liqin, super, limpiacristales, VARIOS de
+  // menos de 20 €; Pendientes.gs noAvisarFaltaFactura_) no se avisa.
+  pend.esperanMes = noFacturas.esperan.filter(function (x) { return !noAvisarFaltaFactura_(x.proveedor, x.total); });
   pend.nuncaMes = noFacturas.nunca;
 
   var nombreMes = MESES_MAYUS_[Number(mm) - 1].charAt(0) + MESES_MAYUS_[Number(mm) - 1].slice(1).toLowerCase();
@@ -82,7 +102,7 @@ function paqueteContables_(periodo, conEmail) {
     return salida.createFile(Utilities.zip(blobs, nombre));
   });
 
-  var sinPdf = facturas.filter(function (f) { return f.pdf === 'NO'; });
+  var sinPdf = facturas.filter(function (f) { return f.pdf === 'NO' && !noAvisarFaltaFactura_(f.proveedor, f.total); });
   var res = {
     ok: true, periodo: periodo, carpeta: salida.getUrl(), pdfs: archivos.length, facturas: facturas.length,
     sinPdf: sinPdf.map(function (f) { return f.proveedor + ' ' + euros_(f.total) + ' (' + fechaCorta_(f.fecha) + ')'; }),
@@ -188,7 +208,7 @@ function clasificarMesAlbaranes_(anio, mesIndex) {
       var notas = normalizarClave_(f.obs);
       if (esMensual) { mensual.n++; mensual.iva += iva; mensual.total += f.importe; return; }
       if (/SIN FACTURA/.test(notas)) { r.nunca.push(x); return; }
-      if (!String(f.numero).trim() || /ALBARAN/.test(notas)) { r.esperan.push(x); return; }
+      if (!String(f.numero).trim() || /ALBARAN/.test(notas.replace(/SIN ALBARAN/g, ""))) { r.esperan.push(x); return; }
       r.facturas.push(x);
     });
     if (esMensual && mensual.n) {

@@ -167,6 +167,18 @@ function quitarFilaAlbaranes_(anio, pestana, id, probar) {
   var lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
+    // Fila sin id (puesta a mano): id = "fila:NNN:texto que tiene que estar en la fila".
+    var porFila = /^fila:(\d+):(.+)$/.exec(String(id));
+    if (porFila) {
+      var nFila = Number(porFila[1]);
+      var txt = hoja.getRange(nFila, 1, 1, ALBARANES_ANCHO_).getDisplayValues()[0].join(' · ');
+      if (normalizarClave_(txt).indexOf(normalizarClave_(porFila[2])) === -1) return { ok: false, error: 'La fila ' + nFila + ' no tiene "' + porFila[2] + '": ' + txt };
+      if (String(hoja.getRange(nFila, ALBARANES_COL_ID_).getValue())) return { ok: false, error: 'La fila ' + nFila + ' tiene id: usar ese id' };
+      if (probar) return { ok: true, borraria: txt };
+      id = 'borrar-' + nFila + '-' + Date.now();
+      hoja.getRange(nFila, ALBARANES_COL_ID_).setValue(id);
+      probar = false;
+    }
     var encs = filasEncabezadoAlbaranes_(hoja);
     for (var mes = 0; mes < encs.length; mes++) {
       if (!encs[mes]) continue;
