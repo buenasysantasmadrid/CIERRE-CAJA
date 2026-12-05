@@ -47,8 +47,32 @@ function paqueteContables_(periodo, conEmail) {
   var viejos = salida.getFiles();
   while (viejos.hasNext()) viejos.next().setTrashed(true);
 
-  var archivos = pdfsDelMes_(raiz, anio, mm);
-  var facturas = facturasConPdf_(anio, mm, archivos);
+  // El día 5 se manda todo a los contables (05/12/2026, Luciana): lo que llega
+  // después del día 5 del mes siguiente va en el paquete del mes siguiente.
+  var corte = new Date(Number(anio), Number(mm), 6); // día 6 del mes siguiente, 0:00
+  var todosMes = pdfsDelMes_(raiz, anio, mm);
+  var archivos = todosMes.filter(function (a) { return a.archivo.getDateCreated() < corte; });
+  var tardeMes = todosMes.filter(function (a) { return a.archivo.getDateCreated() >= corte; });
+  var facturas = facturasConPdf_(anio, mm, todosMes);
+  if (tardeMes.length) {
+    var vanDespues = {};
+    facturasConPdf_(anio, mm, tardeMes).forEach(function (f) { if (f.pdf === 'Sí' && !/ — factura del mes \(/.test(f.proveedor)) vanDespues[f.proveedor + '|' + f.numero + '|' + f.total] = true; });
+    facturas = facturas.filter(function (f) { return !vanDespues[f.proveedor + '|' + f.numero + '|' + f.total]; });
+  }
+  // Y las del mes anterior que llegaron después de su día 5 entran aquí.
+  var mesAnt = new Date(Number(anio), Number(mm) - 2, 1);
+  var anioAnt = String(mesAnt.getFullYear()), mmAnt = ('0' + (mesAnt.getMonth() + 1)).slice(-2);
+  var corteAnt = new Date(Number(anio), Number(mm) - 1, 6);
+  var tardeAnt = pdfsDelMes_(raiz, anioAnt, mmAnt).filter(function (a) { return a.archivo.getDateCreated() >= corteAnt; });
+  if (tardeAnt.length) {
+    var nombreAnt = MESES_MAYUS_[mesAnt.getMonth()].toLowerCase();
+    facturasConPdf_(anioAnt, mmAnt, tardeAnt).forEach(function (f) {
+      if (f.pdf !== 'Sí' || / — factura del mes \(/.test(f.proveedor)) return;
+      f.proveedor += ' (de ' + nombreAnt + ', llegó después del día 5)';
+      facturas.push(f);
+    });
+    archivos = archivos.concat(tardeAnt);
+  }
   var pend = pendientesContables_();
   // Solo lo de ese mes o antes (05/12/2026, Luciana: en el de noviembre salían
   // facturas de diciembre sin pagar).
@@ -133,6 +157,9 @@ function pdfsDelMes_(raiz, anio, mm) {
         // contables (va la factura del mes). En los demás se dejan: a veces
         // el escáner toma una factura por albarán (Iberolactal, Atlanta).
         if (f.getDescription() === DOC_ALBARAN_ && INFORME_MES_FACTURA_MENSUAL_.indexOf(normalizarClave_(prov.getName())) > -1) continue;
+        // Mercadona: la factura simplificada (ticket "4463-90-105241") no hace
+        // falta, ya está su factura completa "A-V2026-..." (05/12/2026, Luciana).
+        if (normalizarClave_(prov.getName()) === 'MERCADONA' && !/A-V\d/i.test(f.getName())) continue;
         archivos.push({ carpeta: prov.getName(), archivo: f });
       }
     }

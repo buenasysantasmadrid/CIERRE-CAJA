@@ -125,6 +125,8 @@ function documentosAlbaranes_(anio) {
   var hoy = new Date(), mesHoy = hoy.getFullYear() === Number(anio) ? hoy.getMonth() : 12;
   // Primer mes con PDF en Drive: antes, lo de Drive no dice nada.
   var mesInicio = docs.length ? Math.min.apply(null, docs.map(function (d) { return d.mes; })) : 12;
+  // FALTA FACTURA empieza en noviembre de 2026: antes era de prueba (05/12/2026, Luciana).
+  var desdeFalta = Number(anio) < 2026 ? 12 : Number(anio) === 2026 ? 10 : 0;
   var porMes = {};
   var faltan = [], mensuales = [], saltadas = [], cuenta = { 'ALBARÁN': 0, FACTURA: 0, TICKET: 0, '': 0 };
 
@@ -170,6 +172,7 @@ function documentosAlbaranes_(anio) {
           var trat = TRATAMIENTOS_[clave];
           if (trat && (trat.f === 'NO_LLEGA' || trat.c === 'DEFINITIVA')) continue;
           if (r.mensual) { f.fila = i; albaranesMes.push(f); continue; }
+          if (mes < desdeFalta) continue;
           porMes[mes + 1] = (porMes[mes + 1] || 0) + 1;
           faltan.push([nombre + (f.detalle ? ' — ' + f.detalle : ''), f.fecha || '', f.numero, f.importe, f.forma,
             f.fecha ? Math.floor((hoy - f.fecha) / 86400000) : '', r.url || (docDeFila_(docs, f.numero, f.fecha) || {}).url || '']);
@@ -192,7 +195,7 @@ function documentosAlbaranes_(anio) {
             albaranesMes = [];
           }
         }
-        if (albaranesMes.length && mes < mesHoy && mes >= mesInicio && (!trimestral || mes % 3 === 2)) {
+        if (albaranesMes.length && mes < mesHoy && mes >= mesInicio && mes >= desdeFalta && (!trimestral || mes % 3 === 2)) {
           var mesesVale = trimestral ? [mes - 2, mes - 1, mes] : [mes];
           var hay = docs.some(function (d) {
             return d.carpeta === clave && d.desc === 'factura' && mesesVale.some(function (m) { return d.fecha.slice(0, 7) === anio + '-' + ('0' + (m + 1)).slice(-2); });

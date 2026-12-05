@@ -173,7 +173,10 @@ function escribirPendientes_(ss, anio, faltan, mensuales) {
   // 3. Albaranes sin factura y factura del mes que falta.
   (mensuales || []).forEach(function (m) { poner('mensual', m[0], '', '', m[3], 'Factura de ' + m[1] + ' (' + m[2] + ' albaranes).', '', '', PENDIENTES_MESES_.indexOf(m[1]) > -1 ? textoMesPendientes_(Number(anio), PENDIENTES_MESES_.indexOf(m[1])) : ''); });
   (faltan || []).forEach(function (f) {
-    poner('albaran', f[0], f[1], f[2], f[3], (f[4] ? f[4].toLowerCase() + ' · ' : '') + (f[5] !== '' ? 'esperando hace ' + f[5] + ' días' : ''), f[6]);
+    // Atlanta factura cada semana (05/12/2026, Luciana): más de 7 días sin ella, avisar.
+    var atlantaTarde = /^ATLANTA/.test(normalizarClave_(f[0])) && Number(f[5]) > 7;
+    poner('albaran', f[0], f[1], f[2], f[3], (atlantaTarde ? '⚠️ Más de una semana sin su factura: pedirla a Atlanta · ' : '') +
+      (f[4] ? f[4].toLowerCase() + ' · ' : '') + (f[5] !== '' ? 'esperando hace ' + f[5] + ' días' : ''), f[6]);
   });
 
   // 3b. Facturas que suelen llegar cada mes y el mes pasado no llegó
@@ -299,6 +302,7 @@ function escribirPendientes_(ss, anio, faltan, mensuales) {
   // 6b. Precios que no cuadran (PreciosLectura.gs), uno por documento.
   try {
     preciosDudosos_().forEach(function (x) {
+      if (/^MERCADONA/.test(normalizarClave_(x.proveedor)) && !/A-V\d/i.test(String(x.numero))) return; // simplificada
       poner('precios', x.proveedor, x.fecha, x.numero, '', x.que.join(' | ').slice(0, 450), x.url, 'precio|' + x.clave);
     });
   } catch (err) { log('precios', err); }

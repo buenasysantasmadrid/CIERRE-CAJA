@@ -1366,7 +1366,8 @@ function actualizarPromediosTotalesAlbaranesDesdeMenu() {
 var INFORME_MES_PESTANA_ = 'INFORME MES';
 // GLOVO sí entra (25/11/2026, Luciana): su factura es la comisión de Glovo, un
 // gasto como un servicio (los pedidos que nos pagan son ingreso, van aparte).
-var INFORME_MES_FUERA_ = ['EXTRAS', 'NOO'];
+// 05/12/2026, Luciana: EXTRAS sí entra y FC VYR no.
+var INFORME_MES_FUERA_ = ['FC VYR', 'NOO'];
 var INFORME_MES_PRIMERA_FILA_ = 5;
 // Dan una factura a fin de mes con todos sus albaranes (como se llaman sus
 // pestañas, en mayúsculas y sin tildes).
@@ -1589,7 +1590,10 @@ function generarInformeMes_(ss, hoja) {
       var detalle = mapa.detalle != null ? String(v[mapa.detalle] || '').trim() : '';
       var factura = mapa.factura != null ? String(v[mapa.factura] || '').trim() : '';
       var notas = normalizarClave_((mapa.obs != null ? v[mapa.obs] : '') + ' ' + (mapa.info != null ? v[mapa.info] : ''));
-      var filaInforme = [fecha, detalle ? nombre + ' — ' + detalle : nombre, factura, Math.round((total - iva) * 100) / 100, iva, total];
+      // Columna B: solo el nombre del proveedor (05/12/2026, Luciana): en VARIOS,
+      // SUPER, SERVICIOS... el real; en las demás, el de la pestaña.
+      var nombreProv = ALBARANES_PESTANAS_CON_PROVEEDOR_.indexOf(normalizarClave_(nombre)) > -1 && detalle ? detalle : nombre;
+      var filaInforme = [fecha, nombreProv, factura, Math.round((total - iva) * 100) / 100, iva, total];
       if (esMensual) { filaInforme[2] = factura ? 'albarán ' + factura : 'albarán'; albaranesMes.push(filaInforme); return; }
       if (/SIN FACTURA/.test(notas)) { filaInforme[2] = 'sin factura nunca'; nunca.push(filaInforme); return; }
       if (!factura || /ALBARAN/.test(notas.replace(/SIN ALBARAN/g, ""))) { filaInforme[2] = factura ? 'albarán ' + factura : 'sin nº'; esperan.push(filaInforme); return; }
@@ -1602,9 +1606,9 @@ function generarInformeMes_(ss, hoja) {
       var pdfs = facturasMensualesDrive[normalizarClave_(nombre)] || [];
       if (pdfs.length) {
         var deFactura = importesFacturasMensuales_(pdfs) || suma;
-        filas.push([pdfs[0].fecha, nombre + ' — factura del mes (' + albaranesMes.length + ' albaranes)', pdfs.map(function (p) { return p.numero; }).join(', '), deFactura[0], deFactura[1], deFactura[2]]);
+        filas.push([pdfs[0].fecha, nombre, pdfs.map(function (p) { return p.numero; }).join(', '), deFactura[0], deFactura[1], deFactura[2]]);
       } else {
-        mensuales.push(['', nombre + ' — ' + albaranesMes.length + ' albaranes del mes', esTrimestral_(normalizarClave_(nombre)) ? 'FACTURA CADA 3 MESES (llega al acabar el trimestre)' : 'FALTA LA FACTURA DEL MES', suma[0], suma[1], suma[2]]);
+        mensuales.push(['', nombre, esTrimestral_(normalizarClave_(nombre)) ? 'FACTURA CADA 3 MESES (llega al acabar el trimestre)' : 'FALTA LA FACTURA DEL MES', suma[0], suma[1], suma[2]]);
       }
     }
     if (!filas.length) return;
