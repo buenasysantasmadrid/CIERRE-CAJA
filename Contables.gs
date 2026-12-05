@@ -107,10 +107,17 @@ function paqueteContables_(periodo, conEmail) {
 
   var nombreMes = MESES_MAYUS_[Number(mm) - 1].charAt(0) + MESES_MAYUS_[Number(mm) - 1].slice(1).toLowerCase();
   var titulo = 'Facturas ' + nombreMes + ' ' + anio;
-  var excel = excelFacturas_(salida, titulo, facturas, [
-    { nombre: 'Falta pagar', columnas: ['Proveedor', 'Fecha', 'Nº factura', 'Importe', 'Días'], fechas: [2], euros: [4],
-      filas: pend.sinPagar.map(function (x) { return [x.proveedor, x.fecha ? fechaComoDate_(x.fecha) : '', x.numero, x.importe, x.dias]; }) }
-  ]);
+  // El archivo que va con los ZIP es el INFORME MES de ALBARANES (05/12/2026,
+  // Luciana). Si fallara, el Excel de antes.
+  var excel;
+  try { excel = informeMesXlsx_(anio, Number(mm) - 1, salida, 'Informe ' + nombreMes.toLowerCase() + ' ' + anio); }
+  catch (err) {
+    Logger.log('INFORME MES para los contables: ' + err);
+    excel = excelFacturas_(salida, titulo, facturas, [
+      { nombre: 'Falta pagar', columnas: ['Proveedor', 'Fecha', 'Nº factura', 'Importe', 'Días'], fechas: [2], euros: [4],
+        filas: pend.sinPagar.map(function (x) { return [x.proveedor, x.fecha ? fechaComoDate_(x.fecha) : '', x.numero, x.importe, x.dias]; }) }
+    ]);
+  }
 
   // El ZIP (en partes si hace falta).
   var partes = [[]], peso = 0;
@@ -355,4 +362,30 @@ function mandarEmailContables_(titulo, res, sinPdf, facturas, zips, excel, pend)
       '<p style="margin:12px 0 0;font-size:13px"><a href="' + res.carpeta + '" style="color:#2471a3">Abrir la carpeta</a></p>' +
       '<p style="margin-top:32px;color:#aaa;font-size:11px">Se prepara el día 5 de cada mes con lo del mes anterior.</p></div>'
   });
+}
+
+// La pestaña INFORME MES de ALBARANES del mes, rehecha y guardada como .xlsx.
+function informeMesXlsx_(anio, mesIndex, carpeta, titulo) {
+  var ss = SpreadsheetApp.openById(buscarEnIndice_('ALBARANES', String(anio)));
+  var hoja = ss.getSheetByName(INFORME_MES_PESTANA_);
+  if (!hoja) throw new Error('No hay pestaña INFORME MES');
+  if (mesDelInforme_(hoja) !== mesIndex) hoja.getRange('B2').setValue(MESES_MAYUS_[mesIndex].toLowerCase() + ' ' + anio);
+  if (mesDelInforme_(hoja) !== mesIndex) throw new Error('No pude elegir el mes en el INFORME MES');
+  generarInformeMes_(ss, hoja);
+  SpreadsheetApp.flush();
+  var nuevo = SpreadsheetApp.create(titulo);
+  var copia = hoja.copyTo(nuevo).setName('Informe');
+  nuevo.getSheets().forEach(function (h) { if (h.getSheetId() !== copia.getSheetId()) nuevo.deleteSheet(h); });
+  var r = copia.getDataRange();
+  r.setValues(r.getValues()); // sin fórmulas ni desplegables
+  copia.getRange('A1:F3').clearDataValidations();
+  copia.getRange('D2:E2').clearContent(); // "Actualizar"
+  SpreadsheetApp.flush();
+  var resp = UrlFetchApp.fetch('https://docs.google.com/spreadsheets/d/' + nuevo.getId() + '/export?format=xlsx', {
+    headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }
+  });
+  var blob = resp.getBlob().setName(titulo + '.xlsx');
+  var archivo = carpeta.createFile(blob.copyBlob());
+  DriveApp.getFileById(nuevo.getId()).setTrashed(true);
+  return { blob: blob, archivo: archivo };
 }
