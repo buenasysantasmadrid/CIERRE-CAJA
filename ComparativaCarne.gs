@@ -16,7 +16,8 @@
 //   · Cómo se reconoce cada línea (lo dijo Luciana) → columna "Sugerido":
 //       Pollería: "Filetes" → Filete; "Huevos" → Huevos (se apuntan CARTONES
 //         de 30: las docenas × 12 / 30); "Carne de pollo" → Pollo picado.
-//       Las 3B: 9,49 €/kg → Picada vacuno (ternera); 5,49 €/kg → Picada cerdo.
+//       Las 3B: 9,49 €/kg → Picada vacuno (ternera); 5,49 €/kg → Picada cerdo
+//         (por el precio aunque el texto diga "Articulo 1", 05/12/2026).
 //       Mercandalucía: 18,9 €/kg → Lomo bajo (= bife de chorizo); 13,50 €/kg
 //         → Filete de cadera o Entraña: SIN sugerencia, se elige siempre (si
 //         el texto dice "filetes" o "entraña", no).
@@ -76,8 +77,10 @@ function productoComparativa_(prov, texto, precio, grupos) {
   if (prov === 'LAS 3B') {
     if (/cerdo/.test(t)) return buscar('carniceria', /picada cerdo/);
     if (/ternera|vacuno/.test(t)) return buscar('carniceria', /picada vacuno/);
-    if (generico && cerca(9.49, 0.5)) return buscar('carniceria', /picada vacuno/) || buscar('carniceria', /picada/);
-    if (generico && cerca(5.49, 0.3)) return buscar('carniceria', /picada cerdo/);
+    // Por el precio, diga lo que diga el texto ("Articulo 1", "CARNICERIA"...):
+    // 05/12/2026, Luciana. 9,49 = picada de ternera; 5,49 = picada de cerdo.
+    if (cerca(9.49, 0.5)) return buscar('carniceria', /picada vacuno/) || buscar('carniceria', /picada/);
+    if (cerca(5.49, 0.3)) return buscar('carniceria', /picada cerdo/);
     return '';
   }
   return '';
