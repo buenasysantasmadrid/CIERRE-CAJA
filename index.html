@@ -425,6 +425,9 @@
   .monedas-row input{text-align:center;padding:8px 4px;}
   .stepper.conteo input{width:84px;}
   .stepper.conteo input,.monedas-row input{-moz-appearance:textfield;appearance:textfield;}
+  /* Sin flechitas arriba/abajo en las casillas de números (05/12/2026, Luciana) */
+  input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0;}
+  input[type=number]{-moz-appearance:textfield;appearance:textfield;}
   .stepper.conteo input::-webkit-inner-spin-button,.stepper.conteo input::-webkit-outer-spin-button,
   .monedas-row input::-webkit-inner-spin-button,.monedas-row input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0;}
   .monedas-row .denom-sub{font-size:.85rem;}
@@ -5378,7 +5381,30 @@
     actualizarCierresYFondo();
   }
 
+  // El cursor no se pierde (05/12/2026, Luciana: "cuando pasan unos segundos
+  // el cursor se va y hay que volver a pinchar"): al traer cambios del Sheet
+  // se rehacen las casillas del control y del cierre; después se vuelve a
+  // poner el cursor en la misma casilla.
+  function selectorDeCasilla(el){
+    if(!el || !/^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName)) return '';
+    if(el.id) return '#' + CSS.escape(el.id);
+    var datos = Array.prototype.filter.call(el.attributes, function(a){ return a.name.indexOf('data-') === 0; });
+    if(!datos.length) return '';
+    var caja = el.closest('[id]');
+    return (caja ? '#' + CSS.escape(caja.id) + ' ' : '') + el.tagName.toLowerCase() +
+      datos.map(function(a){ return '[' + a.name + '="' + CSS.escape(a.value) + '"]'; }).join('');
+  }
+  function conservandoCursor(fn){
+    var activo = document.activeElement, sel = selectorDeCasilla(activo);
+    fn();
+    if(!sel || document.activeElement === activo && document.body.contains(activo)) return;
+    var nuevo = document.querySelector(sel);
+    if(nuevo && nuevo !== document.activeElement){ try{ nuevo.focus({ preventScroll: true }); }catch(e){} }
+  }
   function aplicarEstadoATurnos(saltarAutoFondoFijo){
+    conservandoCursor(function(){ aplicarEstadoATurnos_(saltarAutoFondoFijo); });
+  }
+  function aplicarEstadoATurnos_(saltarAutoFondoFijo){
     document.getElementById('negocioNombre').value = state.negocio;
     var fondoCorregido = false;
     if(!saltarAutoFondoFijo){
