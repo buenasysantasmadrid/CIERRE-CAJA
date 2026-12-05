@@ -266,9 +266,34 @@ function confirmarComparativa_(data) {
     var ss = planillaComparativa_(fecha);
     var h = hojaPorConfirmar_(ss);
     var filas = leerPorConfirmar_(h);
-    var elegidos = {};
-    (data.lineas || []).forEach(function (l) { elegidos[String(l.id)] = String(l.producto || ''); });
-    var cache = {}, tocados = {}, apuntadas = 0, faltan = 0;
+    var elegidos = {}, partes = {}, tocados = {};
+    (data.lineas || []).forEach(function (l) {
+      elegidos[String(l.id)] = String(l.producto || '');
+      if (!data.cancelar && Array.isArray(l.partes) && l.partes.length === 2) partes[String(l.id)] = l.partes;
+    });
+    // "Separar kilos" (05/12/2026, Luciana: en Mercandalucía el filete y la
+    // entraña pueden venir juntos en una línea): la línea se cambia por dos,
+    // cada una con su producto y sus kilos (id#n/1 y id#n/2).
+    if (Object.keys(partes).length) {
+      var separadas = [];
+      filas.forEach(function (x) {
+        var p = x.clave === String(data.clave) && partes[x.id];
+        var k1 = p && Number(p[0].kg), k2 = p && Number(p[1].kg);
+        if (!p || !(k1 > 0) || !(k2 > 0) || Math.abs(k1 + k2 - x.cant) > 0.01) { separadas.push(x); return; }
+        tocar_(tocados, x.fecha, x.apuntadoEn);
+        p.forEach(function (parte, i) {
+          var y = JSON.parse(JSON.stringify(x));
+          y.id = x.id + '/' + (i + 1);
+          y.texto = x.texto + ' (separado ' + (i + 1) + ' de 2)';
+          y.cant = redondeo_(Number(parte.kg), 3);
+          y.producto = ''; y.apunta = 0; y.apuntadoEn = '';
+          elegidos[y.id] = String(parte.producto || '');
+          separadas.push(y);
+        });
+      });
+      filas = separadas;
+    }
+    var cache = {}, apuntadas = 0, faltan = 0;
     filas.forEach(function (x) {
       if (x.clave !== String(data.clave)) return;
       var nuevo = data.cancelar ? COMP_A_MANO_ : (elegidos[x.id] || '');

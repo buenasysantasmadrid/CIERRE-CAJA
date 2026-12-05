@@ -577,6 +577,8 @@
   .comp-linea select{flex:1;min-height:44px;}
   .comp-linea .comp-kg{font-weight:600;white-space:nowrap;min-width:64px;text-align:right;}
   .comp-duda{font-size:.85rem;color:#a06800;margin:0 0 12px;}
+  .comp-linea .comp-kg-in{width:76px;min-height:44px;font-size:1rem;text-align:right;font-weight:600;}
+  .comp-separar{background:none;border:none;color:#2a6fb0;font-size:.9rem;padding:8px 0 0;cursor:pointer;text-decoration:underline;}
   #compAceptar:disabled{opacity:.45;}
   .pregunta-acciones button{min-height:54px;border-radius:14px;font-size:1rem;}
   #preguntaNo{background:#fff;border:1.5px solid var(--line);}
@@ -3369,42 +3371,84 @@
     var cont = document.getElementById('compLineas');
     cont.innerHTML = '';
     var selects = [];
+    // Mercandalucía: "Separar kilos" (05/12/2026, Luciana: el filete y la
+    // entraña pueden venir juntos en una línea). La línea se parte en dos:
+    // producto de cada parte y kilos de la primera; la segunda, lo que falta.
+    var separable = provComparativa(prop.proveedor) === 'MERCANDALUCIA';
+    var leerKg = function(v){ var n = parseFloat(String(v || '').replace(',', '.')); return n > 0 ? n : 0; };
     prop.lineas.forEach(function(l){
       var div = document.createElement('div');
       div.className = 'comp-linea';
-      var opts = (l.sugerido ? '' : '<option value="">— Elegir —</option>') + prop.opciones.map(function(o){
-        return '<option' + (o === l.sugerido ? ' selected' : '') + '>' + escapeHtml(o) + '</option>';
-      }).join('');
+      var opciones = function(sug){
+        return (sug ? '' : '<option value="">— Elegir —</option>') + prop.opciones.map(function(o){
+          return '<option' + (o === sug ? ' selected' : '') + '>' + escapeHtml(o) + '</option>';
+        }).join('');
+      };
       var cobro = String(l.cobro || '');
+      var unidad = /^kgs?$/i.test(cobro) ? 'kg' : cobro;
       div.innerHTML = '<div class="comp-texto">' + escapeHtml(l.texto) + (l.precio ? ' · ' + escapeHtml(l.precio.toFixed(2).replace('.', ',')) + ' €' + (/kg/i.test(cobro) ? '/kg' : '') : '') + '</div>' +
-        '<div class="comp-fila"><select>' + opts + '</select><span class="comp-kg">' + escapeHtml(num(l.cant) + ' ' + (/^kgs?$/i.test(cobro) ? 'kg' : cobro)) + '</span></div>';
-      var sel = div.querySelector('select');
-      sel.onchange = revisar;
-      selects.push({ sel: sel, div: div, id: l.id });
+        '<div class="comp-fila"><select>' + opciones(l.sugerido) + '</select><span class="comp-kg">' + escapeHtml(num(l.cant) + ' ' + unidad) + '</span></div>' +
+        '<div class="comp-partes" style="display:none;">' +
+          '<div class="comp-fila"><select>' + opciones('') + '</select><input class="comp-kg-in" inputmode="decimal" placeholder="kg"><span>kg</span></div>' +
+          '<div class="comp-fila" style="margin-top:6px;"><select>' + opciones('') + '</select><span class="comp-kg comp-kg2">— kg</span></div>' +
+        '</div>' +
+        (separable ? '<button type="button" class="comp-separar">Separar kilos (filete + entraña)</button>' : '');
+      var s = { div: div, id: l.id, cant: l.cant, separado: false,
+        sel: div.querySelector('.comp-fila select'), partes: div.querySelector('.comp-partes') };
+      s.sel1 = s.partes.querySelectorAll('select')[0];
+      s.sel2 = s.partes.querySelectorAll('select')[1];
+      s.kg1 = s.partes.querySelector('input');
+      s.kg2 = s.partes.querySelector('.comp-kg2');
+      s.sel.onchange = s.sel1.onchange = s.sel2.onchange = s.kg1.oninput = revisar;
+      var btn = div.querySelector('.comp-separar');
+      if(btn) btn.onclick = function(){
+        s.separado = !s.separado;
+        s.partes.style.display = s.separado ? '' : 'none';
+        s.sel.parentNode.style.display = s.separado ? 'none' : '';
+        btn.textContent = s.separado ? 'No separar' : 'Separar kilos (filete + entraña)';
+        revisar();
+      };
+      selects.push(s);
       cont.appendChild(div);
     });
     var aceptar = document.getElementById('compAceptar');
     var cancelar = document.getElementById('compCancelar');
     function revisar(){
-      var faltan = 0;
-      selects.forEach(function(s){ var ok = !!s.sel.value; s.div.classList.toggle('duda', !ok); if(!ok) faltan++; });
+      var faltan = 0, faltaKg = false;
+      selects.forEach(function(s){
+        var ok;
+        if(s.separado){
+          var k = leerKg(s.kg1.value), kgOk = k > 0 && k < s.cant;
+          s.kg2.textContent = kgOk ? num(s.cant - k) + ' kg' : '— kg';
+          if(!kgOk) faltaKg = true;
+          ok = kgOk && !!s.sel1.value && !!s.sel2.value;
+        } else ok = !!s.sel.value;
+        s.div.classList.toggle('duda', !ok); if(!ok) faltan++;
+      });
       aceptar.disabled = faltan > 0;
       var duda = document.getElementById('compDuda');
       duda.style.display = faltan ? 'block' : 'none';
-      duda.textContent = '⚠️ Hay ' + faltan + (faltan === 1 ? ' producto que no sé cuál es: elígelo.' : ' productos que no sé cuáles son: elígelos.');
+      duda.textContent = faltaKg ? '⚠️ Elige los dos productos y escribe los kilos del primero.' :
+        '⚠️ Hay ' + faltan + (faltan === 1 ? ' producto que no sé cuál es: elígelo.' : ' productos que no sé cuáles son: elígelos.');
     }
     revisar();
     function cerrar(){ ov.classList.remove('open'); if(colaComparativa.length) setTimeout(function(){ preguntarComparativa(colaComparativa.shift()); }, 300); }
     function mandar(cancelado){
       aceptar.disabled = true; cancelar.disabled = true;
-      var elegidos = selects.map(function(s){ return { id: s.id, producto: s.sel.value }; });
+      var elegidos = selects.map(function(s){
+        if(!s.separado) return { id: s.id, producto: s.sel.value };
+        var k = leerKg(s.kg1.value);
+        return { id: s.id, producto: '', partes: [
+          { producto: s.sel1.value, kg: Math.round(k * 1000) / 1000 },
+          { producto: s.sel2.value, kg: Math.round((s.cant - k) * 1000) / 1000 } ] };
+      });
       // Lectura rápida: las líneas se están apuntando en POR CONFIRMAR; se
       // espera a eso para saber su clave.
       (prop.pendiente || Promise.resolve(prop)).then(function(real){
         var ids = {};
         if(prop.pendiente) real.lineas.forEach(function(l){ ids[String(l.id).split('#').pop()] = l.id; });
         var cuerpo = { accionComparativaConfirmar: true, clave: real.clave, fecha: real.fecha, cancelar: !!cancelado,
-          lineas: elegidos.map(function(e){ return { id: prop.pendiente ? ids[String(e.id)] : e.id, producto: e.producto }; }) };
+          lineas: elegidos.map(function(e){ return { id: prop.pendiente ? ids[String(e.id)] : e.id, producto: e.producto, partes: e.partes }; }) };
         return postConReintentos(JSON.stringify(cuerpo));
       }).then(function(resp){ return resp.json(); }).then(function(r){
         if(!r || r.ok === false) throw new Error((r && r.error) || 'respuesta vacía');
