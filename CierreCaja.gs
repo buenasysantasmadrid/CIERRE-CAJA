@@ -1184,6 +1184,15 @@ function doGet(e) {
   if (esClaude && parametros.quitarFilaAlbaranes) {
     return ContentService.createTextOutput(JSON.stringify(quitarFilaAlbaranes_(String(parametros.quitarFilaAlbaranes), String(parametros.pestana || ''), String(parametros.id || ''), !!parametros.probar))).setMimeType(ContentService.MimeType.JSON);
   }
+  // ?informeMes=AAAA: rehace la pestaña INFORME MES (el mes que tenga elegido).
+  if (esClaude && parametros.informeMes) {
+    var ssIm = SpreadsheetApp.openById(buscarEnIndice_('ALBARANES', String(parametros.informeMes)));
+    generarInformeMes_(ssIm, ssIm.getSheetByName(INFORME_MES_PESTANA_));
+    return ContentService.createTextOutput(JSON.stringify({ ok: true })).setMimeType(ContentService.MimeType.JSON);
+  }
+  if (esClaude && parametros.fcVyrAExtras) {
+    return ContentService.createTextOutput(JSON.stringify(moverFcVyrAExtras_(String(parametros.fcVyrAExtras), !!parametros.probar))).setMimeType(ContentService.MimeType.JSON);
+  }
   if (esClaude && parametros.borrarNoo) {
     return ContentService.createTextOutput(JSON.stringify(borrarPestanaNoo_(String(parametros.borrarNoo), !!parametros.probar))).setMimeType(ContentService.MimeType.JSON);
   }

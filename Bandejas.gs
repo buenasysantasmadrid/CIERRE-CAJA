@@ -395,7 +395,8 @@ function procesarFacturaDeBandeja_(archivo, tipo, raiz, lista, bandeja) {
     return {
       hecha: cualVyr + ': ' + resVyr.texto, problema: '',
       proveedor: vyr, importe: importe, avisos: [],
-      enlace: moverFacturaACarpetaProveedor_(archivo, raiz, fecha, vyr, '', numero)
+      // Carpeta "Extras" (05/12/2026, Luciana: FC VYR ahora se llama EXTRAS).
+      enlace: moverFacturaACarpetaProveedor_(archivo, raiz, fecha, CARPETA_EXTRAS_, vyr, numero)
     };
   }
 
@@ -459,7 +460,7 @@ function procesarFacturaDeBandeja_(archivo, tipo, raiz, lista, bandeja) {
         return {
           hecha: cualDia + ' (no tiene ticket en la caja): ' + resDia.texto, problema: '',
           proveedor: 'Dia', importe: importe, avisos: [],
-          enlace: moverFacturaACarpetaProveedor_(archivo, raiz, fecha, 'FC VYR', 'Dia', numero)
+          enlace: moverFacturaACarpetaProveedor_(archivo, raiz, fecha, CARPETA_EXTRAS_, 'Dia', numero)
         };
       }
       if (!resultado.noEncontrado && !resultado.sinPestana) tipo = 'albaran';
@@ -890,7 +891,7 @@ function pasarServiciosAFcVyr_(anio) {
       pasan.forEach(function (p) {
         var pdf = '';
         if (p.id.indexOf('pdf-') === 0 && p.fecha) {
-          try { pdf = ' · PDF a ' + p.fecha.slice(0, 7).replace('-', '/') + '/' + p.nombre + ': ' + moverFacturaACarpetaProveedor_(DriveApp.getFileById(p.id.slice(4)), raiz, p.fecha, p.nombre, '', p.numero); }
+          try { pdf = ' · PDF a ' + p.fecha.slice(0, 7).replace('-', '/') + '/' + p.nombre + ': ' + moverFacturaACarpetaProveedor_(DriveApp.getFileById(p.id.slice(4)), raiz, p.fecha, CARPETA_EXTRAS_, p.nombre, p.numero); }
           catch (err) { pdf = ' · el PDF no se pudo mover: ' + err; }
         }
         hechos.push(p.nombre + ' ' + p.numero + ' del ' + fechaCorta_(p.fecha) + ' (' + euros_(p.importe) + '): de SERVICIOS a FC VYR' + pdf);
@@ -903,4 +904,33 @@ function pasarServiciosAFcVyr_(anio) {
   try { sacarDelTotalAlbaranes_(ss, ALBARANES_COPIA_VIEJA_.de); } catch (err) { hechos.push('TOTAL: ' + err); }
   invalidarCacheListados_();
   return { ok: true, hechos: hechos };
+}
+
+// FC VYR ahora se llama EXTRAS para Luciana (05/12/2026): sus PDF van a la
+// carpeta "Extras" de cada mes (por dentro la pestaña sigue siendo FC VYR).
+var CARPETA_EXTRAS_ = 'Extras';
+
+// Claude (GET ?fcVyrAExtras=AAAA[&probar=1]): los PDF de las carpetas de los
+// proveedores de FC VYR (Pidebio, Madrid Rural, FC VYR) pasan a "Extras".
+function moverFcVyrAExtras_(anio, probar) {
+  var nombres = FC_VYR_PROVEEDORES_.map(function (p) { return normalizarClave_(p.nombre); }).concat(['FC VYR']);
+  var itA = carpetaFacturas_().getFoldersByName(String(anio));
+  if (!itA.hasNext()) return { ok: false, error: 'No hay carpeta ' + anio };
+  var res = [], meses = itA.next().getFolders();
+  while (meses.hasNext()) {
+    var mes = meses.next(), provs = mes.getFolders();
+    while (provs.hasNext()) {
+      var prov = provs.next();
+      if (nombres.indexOf(normalizarClave_(prov.getName())) === -1) continue;
+      var destino = probar ? null : carpetaHija_(mes, CARPETA_EXTRAS_);
+      var fs = prov.getFiles();
+      while (fs.hasNext()) {
+        var f = fs.next();
+        res.push(mes.getName() + '/' + prov.getName() + '/' + f.getName());
+        if (!probar) f.moveTo(destino);
+      }
+      if (!probar && !prov.getFiles().hasNext() && !prov.getFolders().hasNext()) { try { prov.setTrashed(true); } catch (e) {} }
+    }
+  }
+  return { ok: true, probar: !!probar, movidos: res.length, archivos: res };
 }

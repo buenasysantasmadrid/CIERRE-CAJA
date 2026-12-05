@@ -1367,7 +1367,7 @@ var INFORME_MES_PESTANA_ = 'INFORME MES';
 // GLOVO sí entra (25/11/2026, Luciana): su factura es la comisión de Glovo, un
 // gasto como un servicio (los pedidos que nos pagan son ingreso, van aparte).
 // 05/12/2026, Luciana: EXTRAS sí entra y FC VYR no.
-var INFORME_MES_FUERA_ = ['FC VYR', 'NOO'];
+var INFORME_MES_FUERA_ = ['NOO']; // FC VYR también: el INFORME MES lleva todas las facturas (lo que no es factura no sale)
 var INFORME_MES_PRIMERA_FILA_ = 5;
 // Dan una factura a fin de mes con todos sus albaranes (como se llaman sus
 // pestañas, en mayúsculas y sin tildes).
@@ -1625,6 +1625,8 @@ function generarInformeMes_(ss, hoja) {
     filas.sort(function (a, b) { return (a[0] instanceof Date ? a[0].getTime() : 0) - (b[0] instanceof Date ? b[0].getTime() : 0); });
     grupos.push({ nombre: nombre, filas: filas });
   });
+  // FC VYR se llama EXTRAS (05/12/2026, Luciana).
+  grupos.forEach(function (g) { if (normalizarClave_(g.nombre) === ALBARANES_PESTANA_FC_VYR_) g.nombre = 'EXTRAS'; });
   grupos.sort(function (a, b) { return a.nombre < b.nombre ? -1 : 1; });
 
   var salida = [], estilos = [];

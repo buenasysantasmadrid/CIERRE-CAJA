@@ -150,13 +150,18 @@ function pdfsDelMes_(raiz, anio, mm) {
     var provs = itMes.next().getFolders();
     while (provs.hasNext()) {
       var prov = provs.next();
+      if (normalizarClave_(prov.getName()) === 'SIN PROVEEDOR') continue;
       var fs = prov.getFiles();
       while (fs.hasNext()) {
         var f = fs.next();
         // Los albaranes de los proveedores con factura mensual no van a los
         // contables (va la factura del mes). En los demás se dejan: a veces
         // el escáner toma una factura por albarán (Iberolactal, Atlanta).
-        if (f.getDescription() === DOC_ALBARAN_ && INFORME_MES_FACTURA_MENSUAL_.indexOf(normalizarClave_(prov.getName())) > -1) continue;
+        // 05/12/2026, Luciana: ningún albarán va a los contables (ni los papeles
+        // de "Sin proveedor"); de los de factura del mes, solo la factura.
+        var descF = String(f.getDescription() || '').split('\n')[0];
+        if (descF === DOC_ALBARAN_) continue;
+        if (INFORME_MES_FACTURA_MENSUAL_.indexOf(normalizarClave_(prov.getName())) > -1 && descF !== 'factura') continue;
         // Mercadona: la factura simplificada (ticket "4463-90-105241") no hace
         // falta, ya está su factura completa "A-V2026-..." (05/12/2026, Luciana).
         if (normalizarClave_(prov.getName()) === 'MERCADONA' && !/A-V\d/i.test(f.getName())) continue;
@@ -335,7 +340,7 @@ function mandarEmailContables_(titulo, res, sinPdf, facturas, zips, excel, pend)
   var enlaces = zips.map(function (z) { return '<a href="' + z.getUrl() + '" style="color:#2471a3">' + esc(z.getName()) + '</a>'; }).join('<br>') +
     '<br><a href="' + excel.getUrl() + '" style="color:#2471a3">' + esc(excel.getName()) + '</a>';
   MailApp.sendEmail({
-    to: Session.getEffectiveUser().getEmail(),
+    to: 'lfisbein@gmail.com,info@buenasysantas.es', // 05/12/2026, Luciana
     subject: titulo + ': paquete para los contables listo',
     attachments: adjuntar ? zips.map(function (z) { return z.getBlob(); }).concat([excel.getBlob()]) : [],
     body: titulo + ': ' + res.pdfs + ' PDF y ' + res.facturas + ' facturas en la lista. Carpeta: ' + res.carpeta +
