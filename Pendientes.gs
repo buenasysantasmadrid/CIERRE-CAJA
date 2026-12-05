@@ -26,6 +26,18 @@ var PENDIENTES_HECHOS_ = 'pendientes_hechos';
 var PENDIENTES_CAB_ = ['Mes', 'Qué pasa', 'Proveedor', 'Fecha', 'Nº', 'Importe', 'Detalle', 'PDF', 'Ya está', 'clave'];
 var PENDIENTES_COL_HECHO_ = 9, PENDIENTES_COL_CLAVE_ = 10, PENDIENTES_FILA_CAB_ = 5;
 var PENDIENTES_MESES_ = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+// Compras que pueden no tener factura: no se avisa de que falta (05/12/2026,
+// Luciana): Frutería Liqin (el chino) y el limpiacristales nunca tienen; el
+// super (Dia...): "el que tiene factura ok y el que no, no"; y lo de VARIOS
+// (o un pago del banco) de menos de 20 €.
+var SIN_FACTURA_NUNCA_ = [/LIQIN/, /LIMPIA ?CRISTAL/];
+function noAvisarFaltaFactura_(proveedor, importe, pequenoCuenta) {
+  var k = normalizarClave_(proveedor);
+  if (SIN_FACTURA_NUNCA_.some(function (re) { return re.test(k); })) return true;
+  if (/^(SUPER|DIA CARNE)(\s|$)/.test(k)) return true;
+  if ((pequenoCuenta || /^VARIOS(\s|$)/.test(k)) && Math.abs(Number(importe) || 0) < 20) return true;
+  return false;
+}
 function textoMesPendientes_(anio, mesIndex) { return anio + '-' + ('0' + (mesIndex + 1)).slice(-2) + ' ' + PENDIENTES_MESES_[mesIndex]; }
 
 // Secciones, en este orden: [código, título, color].
@@ -149,6 +161,9 @@ function escribirPendientes_(ss, anio, faltan, mensuales) {
     var tipo = f[1], que = String(f[4] || '');
     if (['fallo', 'diferencia', 'varios'].indexOf(tipo) === -1) return;
     if (tipo === 'varios' && que.indexOf('¿') === -1) return; // solo las que preguntan algo
+    // Factura del mes comparada sola con todos los albaranes: puede haber 1 o 2
+    // facturas al mes; ahora se compara la suma (5b, mes ya terminado).
+    if (tipo === 'diferencia' && /^Factura del mes /.test(que)) return;
     if (tipo === 'varios' && (variosConocido_(f[2]) || servicioConocido_(f[2]))) return; // ya contestado (ServiciosVarios.gs)
     if (tipo === 'fallo' && (que.indexOf(BANDEJA_REVISAR_) > -1 || que.indexOf(BANDEJA_NO_LEIDAS_) > -1 || que.indexOf('No sé si es de albarán') > -1)) return;
     var clave = tipo + '|' + Utilities.formatDate(f[0], 'Europe/Madrid', 'yyyyMMddHHmmss') + '|' + String(f[2]).slice(0, 40);
@@ -197,6 +212,9 @@ function escribirPendientes_(ss, anio, faltan, mensuales) {
     });
     Object.keys(juntos).forEach(function (k) {
       var j = juntos[k];
+      // Iberolactal se paga todo junto el día 10 del mes siguiente (05/12/2026,
+      // Luciana): antes de eso no es nada pendiente.
+      if (normalizarClave_(j.pestana) === 'IBEROLACTAL' && hoy < new Date(j.fecha.getFullYear(), j.fecha.getMonth() + 1, 11)) return;
       poner('sinpagar', j.prov, new Date(j.fecha.getFullYear(), j.fecha.getMonth(), 1), '', Math.round(j.total * 100) / 100,
         'Esperando la factura del ' + (esTrimestral_(normalizarClave_(j.pestana)) ? 'trimestre' : 'mes') + ' para pagar (' + j.n + ' albarán' + (j.n === 1 ? '' : 'es') + ' de ' + PENDIENTES_MESES_[j.fecha.getMonth()] + '). No es un problema.');
     });
@@ -216,6 +234,7 @@ function escribirPendientes_(ss, anio, faltan, mensuales) {
         // el pago; Pidebio factura cada quincena (días 5 y 20), 20 días.
         var espera = /PIDEBIO/.test(normalizarClave_(v[8] + ' ' + v[4])) ? 20 : 3;
         if (hoy.getTime() - fecha.getTime() < espera * 86400000) return;
+        if (noAvisarFaltaFactura_(v[8] + ' ' + v[4], importe, true)) return; // menos de 20 €, Liqin, limpiacristales
         var clave = 'banco|' + Utilities.formatDate(fecha, 'Europe/Madrid', 'yyyy-MM-dd') + '|' + importe.toFixed(2) + '|' + String(v[4] || '').slice(0, 25);
         poner('banco', v[8] || String(v[4] || v[3] || '').slice(0, 40), fecha, '', -importe,
           'Pagado por ' + (v[12] || 'banco') + ': "' + String(v[4] || v[3] || '').slice(0, 80) + '". ' + cruce + '. Pedir la factura (o marcar "Ya está" si no hace falta).', '', clave);
@@ -232,10 +251,24 @@ function escribirPendientes_(ss, anio, faltan, mensuales) {
       var mm = ('0' + (d.getMonth() + 1)).slice(-2);
       facturasConPdf_(String(anio), mm, pdfsDelMes_(DriveApp.getFolderById(CARPETA_FACTURAS_ID_), String(anio), mm)).forEach(function (f) {
         if (f.pdf !== 'NO' || f.fecha > limite) return;
+        if (noAvisarFaltaFactura_(f.proveedor, f.total)) return;
         poner('sinpdf', f.proveedor, f.fecha, f.numero, f.total, 'Está en ALBARANES pero no en Drive: escanearla (los contables la necesitan).');
       });
     });
   } catch (err) { log('sin PDF', err); }
+
+  // 5b. Facturas del mes (Pollería, Mercandalucía, Las 3B...: pueden ser 1 o 2
+  // en el mes; 05/12/2026, Luciana): cuando el mes ya terminó, la suma de sus
+  // facturas tiene que ser igual a la de sus albaranes. Si no, se avisa.
+  try {
+    diferenciasFacturasDelMes_(ss, Number(anio)).forEach(function (x) {
+      poner('diferencia', x.proveedor, new Date(x.anio, x.mes, 1), x.numeros, x.dif,
+        'Facturas de ' + PENDIENTES_MESES_[x.mes] + ' (' + x.n + '): ' + euros_(x.facturas) + ' · sus ' + x.albaranes + ' albaranes: ' + euros_(x.sumaAlbaranes) +
+        ' · diferencia ' + (x.dif > 0 ? '+' : '') + euros_(x.dif) + (x.dif > 0 ? ' (las facturas son más)' : ' (falta facturar o falta una factura)'),
+        x.url, 'mensualdif|' + x.clave + '|' + x.anio + '-' + x.mes + '|' + x.facturas.toFixed(2) + '|' + x.sumaAlbaranes.toFixed(2),
+        textoMesPendientes_(x.anio, x.mes));
+    });
+  } catch (err) { log('facturas del mes', err); }
 
   // 6. PDF que se ven mal (revisarCalidadPdfs_): mientras sigan en Drive.
   try {
@@ -450,4 +483,38 @@ function actualizarPendientesAMano1() {
 function actualizarPendientesAMano2() {
   borrarActivador_('actualizarPendientesAMano2');
   actualizarPendientes();
+}
+
+// Cuánto puede no cuadrar la factura del mes con sus albaranes sin avisar:
+// Iberolactal ±5 € (05/12/2026, Luciana); los demás, céntimos.
+var TOLERANCIA_FACTURA_MES_ = { IBEROLACTAL: 5 };
+function toleranciaFacturaMes_(proveedor) {
+  var t = TOLERANCIA_FACTURA_MES_[normalizarClave_(proveedor)];
+  return t != null ? t : 0.05;
+}
+
+// Proveedores con factura del mes: meses ya terminados (los 3 últimos de este
+// año) que tienen factura(s) en Drive cuya suma no es la de sus albaranes.
+function diferenciasFacturasDelMes_(ss, anio) {
+  var hoy = new Date(), r = [];
+  var ultimoMes = hoy.getFullYear() === anio ? hoy.getMonth() - 1 : 11;
+  for (var mes = Math.max(0, ultimoMes - 2); mes <= ultimoMes; mes++) {
+    var pdfs = facturasMensualesEnDrive_(anio, mes);
+    Object.keys(pdfs).forEach(function (clave) {
+      if (esTrimestral_(clave)) return;
+      var lista = pdfs[clave];
+      if (!lista.length || lista.some(function (p) { return p.total == null; })) return;
+      var hoja = pestanaAlbaranesParaProveedor_(ss, clave);
+      var b = hoja ? filasDelMesAlbaranes_(hoja, mes) : null;
+      if (!b) return;
+      var filas = b.filas.filter(function (f) { return f.importe; });
+      var sumaA = Math.round(filas.reduce(function (s, f) { return s + f.importe; }, 0) * 100) / 100;
+      var sumaF = Math.round(lista.reduce(function (s, p) { return s + p.total; }, 0) * 100) / 100;
+      var dif = Math.round((sumaF - sumaA) * 100) / 100;
+      if (Math.abs(dif) <= toleranciaFacturaMes_(clave)) return;
+      r.push({ proveedor: hoja.getName(), clave: clave, anio: anio, mes: mes, n: lista.length, numeros: lista.map(function (p) { return p.numero; }).join(', '),
+        facturas: sumaF, sumaAlbaranes: sumaA, albaranes: filas.length, dif: dif, url: lista[0].url || '' });
+    });
+  }
+  return r;
 }

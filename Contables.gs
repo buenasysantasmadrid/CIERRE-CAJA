@@ -50,6 +50,11 @@ function paqueteContables_(periodo, conEmail) {
   var archivos = pdfsDelMes_(raiz, anio, mm);
   var facturas = facturasConPdf_(anio, mm, archivos);
   var pend = pendientesContables_();
+  // Solo lo de ese mes o antes (05/12/2026, Luciana: en el de noviembre salían
+  // facturas de diciembre sin pagar).
+  var finMes = periodo + '-31';
+  pend.sinPagar = pend.sinPagar.filter(function (x) { return !x.fecha || String(x.fecha).slice(0, 10) <= finMes; });
+  pend.albaranes = pend.albaranes.filter(function (x) { return !x.fecha || String(x.fecha).slice(0, 10) <= finMes; });
   // Lo que no es factura (albaranes que esperan factura y sin factura
   // nunca) no va en el Excel de los contables: solo en el email, para la dueña.
   var noFacturas = clasificarMesAlbaranes_(anio, Number(mm) - 1);
@@ -122,6 +127,8 @@ function facturasConPdf_(anio, mm, archivos) {
   var claves = archivos.map(function (a) { return claveNumeroFactura_(a.archivo.getName().replace(/\.[a-z0-9]{2,4}$/i, '').replace(/ \(\d+\)$/, '')); });
   return facturasDelMesAlbaranes_(anio, Number(mm) - 1).map(function (f) {
     var k = claveNumeroFactura_(f.numero);
+    // La línea "factura del mes" (1 o 2 facturas, "02, 40") sale de los PDF de Drive.
+    if (/ — factura del mes \(/.test(f.proveedor)) { f.pdf = 'Sí'; return f; }
     f.pdf = !k ? '?' : (claves.some(function (c) { return c.slice(-k.length) === k; }) ? 'Sí' : 'NO');
     return f;
   });

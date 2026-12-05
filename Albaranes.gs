@@ -1418,7 +1418,8 @@ function facturasMensualesEnDrive_(anio, mesIndex) {
           // Lo leído de la factura (si se guardó desde "Facturas nuevas" o "Facturas mes"); si no, null.
           total: datos && datos.total != null ? Number(datos.total) : null,
           iva: datos && datos.iva != null ? Number(datos.iva) : null,
-          base: datos && datos.base != null ? Number(datos.base) : null
+          base: datos && datos.base != null ? Number(datos.base) : null,
+          url: a.getUrl()
         });
       }
     }

@@ -294,17 +294,33 @@ function guardarFacturaMensual_(archivo, raiz, ss, proveedor, fecha, numero, imp
   archivo.setDescription('factura\n' + JSON.stringify({ numero: numero, fecha: fecha, total: importe, iva: iva, base: base }));
   archivo.moveTo(dir);
 
+  // Puede haber 1 o 2 facturas en el mes (05/12/2026, Luciana): se compara la
+  // suma de todas las de la carpeta con la de los albaranes.
+  var sumaF = 0, nF = 0;
+  var fsMes = dir.getFiles();
+  while (fsMes.hasNext()) {
+    var fm = fsMes.next(), dm = String(fm.getDescription() || '').split('\n');
+    if (dm[0] !== 'factura') continue;
+    var jm = null;
+    try { jm = dm[1] ? JSON.parse(dm[1]) : null; } catch (e) { jm = null; }
+    if (jm && jm.total != null) { sumaF += Number(jm.total) || 0; nF++; }
+  }
+  sumaF = Math.round(sumaF * 100) / 100;
   var cual = proveedor + (numero ? ' nº ' + numero : '') + ', factura de ' + nombreMes + ' ' + anio + ', ' + euros_(importe);
   var r = { hecha: '', proveedor: proveedor, importe: importe, avisos: [], enlace: archivo.getUrl() };
   if (suma == null || !n) {
     r.hecha = cual + ': guardada como la factura del mes';
     r.problema = cual + ': no encontré albaranes de ' + proveedor + ' en ' + nombreMes + ' en ALBARANES para comparar.';
     r.avisos.push({ tipo: 'fallo', que: 'Factura del mes guardada, pero no hay albaranes de ' + nombreMes + ' en ALBARANES' });
-  } else if (Math.abs(suma - importe) > 0.05) {
-    r.hecha = cual + ': guardada como la factura del mes (los ' + n + ' albaranes suman ' + euros_(suma) + ')';
-    r.avisos.push({ tipo: 'diferencia', que: 'Factura del mes ' + euros_(importe) + ' y sus ' + n + ' albaranes de ' + nombreMes + ' suman ' + euros_(suma) + ' (' + (importe > suma ? '+' : '') + euros_(importe - suma) + '): ¿falta cargar algún albarán?' });
+  } else if (Math.abs(suma - sumaF) <= toleranciaFacturaMes_(proveedor)) {
+    r.hecha = cual + ': guardada como factura del mes; ' + (nF > 1 ? 'con las otras ' + (nF - 1) + ' del mes suman ' + euros_(sumaF) + ' y coinciden' : 'coincide') + ' con sus ' + n + ' albaranes';
+  } else if (sumaF < suma) {
+    // Puede llegar otra factura del mes: no es un aviso todavía (PENDIENTES lo
+    // compara cuando el mes ya terminó).
+    r.hecha = cual + ': guardada como factura del mes; ' + (nF > 1 ? 'las ' + nF + ' facturas suman ' : 'suma ') + euros_(sumaF) + ' y los ' + n + ' albaranes ' + euros_(suma) + ' (faltan ' + euros_(suma - sumaF) + ': puede llegar otra factura)';
   } else {
-    r.hecha = cual + ': guardada como la factura del mes; coincide con sus ' + n + ' albaranes';
+    r.hecha = cual + ': guardada como factura del mes (los ' + n + ' albaranes suman ' + euros_(suma) + ')';
+    r.avisos.push({ tipo: 'diferencia', que: 'Facturas del mes ' + euros_(sumaF) + (nF > 1 ? ' (' + nF + ' facturas)' : '') + ' y sus ' + n + ' albaranes de ' + nombreMes + ' suman ' + euros_(suma) + ' (+' + euros_(sumaF - suma) + '): ¿falta cargar algún albarán?' });
   }
   return r;
 }

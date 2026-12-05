@@ -169,7 +169,7 @@ function documentosAlbaranes_(anio) {
           // "Cómo trabaja cada proveedor": si no llega factura, no falta.
           var trat = TRATAMIENTOS_[clave];
           if (trat && (trat.f === 'NO_LLEGA' || trat.c === 'DEFINITIVA')) continue;
-          if (r.mensual) { albaranesMes.push(f); continue; }
+          if (r.mensual) { f.fila = i; albaranesMes.push(f); continue; }
           porMes[mes + 1] = (porMes[mes + 1] || 0) + 1;
           faltan.push([nombre + (f.detalle ? ' — ' + f.detalle : ''), f.fecha || '', f.numero, f.importe, f.forma,
             f.fecha ? Math.floor((hoy - f.fecha) / 86400000) : '', r.url || (docDeFila_(docs, f.numero, f.fecha) || {}).url || '']);
@@ -182,6 +182,16 @@ function documentosAlbaranes_(anio) {
         // noviembre de 2026 no hay factura en el sistema; 25/11/2026).
         var desdeMensual = MENSUAL_DESDE_[clave];
         if (desdeMensual && anio + '-' + ('0' + (mes + 1)).slice(-2) < desdeMensual) albaranesMes = [];
+        // Con la(s) factura(s) del mes ya en Drive (pueden ser 1 o 2), sus
+        // albaranes no esperan factura: DOCUMENTO = FACTURA (05/12/2026, Luciana).
+        if (albaranesMes.length && !trimestral) {
+          var mm = anio + '-' + ('0' + (mes + 1)).slice(-2);
+          var yaFacturado = docs.some(function (d) { return d.carpeta === clave && d.desc === 'factura' && (d.mes === mes || d.fecha.slice(0, 7) === mm); });
+          if (yaFacturado) {
+            albaranesMes.forEach(function (x) { colJ[x.fila][0] = 'FACTURA'; cuenta['ALBARÁN']--; cuenta.FACTURA++; });
+            albaranesMes = [];
+          }
+        }
         if (albaranesMes.length && mes < mesHoy && mes >= mesInicio && (!trimestral || mes % 3 === 2)) {
           var mesesVale = trimestral ? [mes - 2, mes - 1, mes] : [mes];
           var hay = docs.some(function (d) {
