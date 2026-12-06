@@ -1492,6 +1492,7 @@ function alEditarAlbaranes(e) {
     var hoja = e.range.getSheet();
     if (hoja.getName() === PENDIENTES_PESTANA_) { alEditarPendientes_(e); return; }
     if (hoja.getName() === TRAT_PESTANA_) { alEditarTratamientos_(e); return; }
+    if (hoja.getName() === FIN_DE_MES_PESTANA_) { alEditarFinDeMes_(e); return; }
     if (hoja.getName() !== INFORME_MES_PESTANA_) {
       // Un cambio a mano en una pestaña de proveedor (o en TOTALES): que
       // PROVEEDORES de Contabilidad lo refleje.

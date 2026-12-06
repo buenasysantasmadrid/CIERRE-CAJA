@@ -1175,6 +1175,10 @@ function doGet(e) {
     var pm = String(parametros.muestraFaltanFacturas).split('-');
     return ContentService.createTextOutput(JSON.stringify(mandarFacturasQueFaltanDe_(Number(pm[0]), Number(pm[1]) - 1, 'MUESTRA'))).setMimeType(ContentService.MimeType.JSON);
   }
+  // ?finDeMes=AAAA-MM: crea/rehace la pestaña FIN DE MES de ALBARANES con ese mes (FinDeMes.gs).
+  if (esClaude && parametros.finDeMes) {
+    return ContentService.createTextOutput(JSON.stringify(rehacerFinDeMes_(String(parametros.finDeMes)))).setMimeType(ContentService.MimeType.JSON);
+  }
   // ?procesarBandejas=1: procesa ya las carpetas de entrada de facturas (Bandejas.gs).
   // ?pasarAFcVyr=AAAA: Pidebio y Madrid Rural de SERVICIOS a FC VYR (Bandejas.gs).
   if (esClaude && parametros.pasarAFcVyr) {

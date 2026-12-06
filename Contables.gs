@@ -134,7 +134,8 @@ function paqueteContables_(periodo, conEmail, soloTexto, hastaAqui) {
       difs = diferenciasFacturasDelMes_(ssA, Number(anio)).filter(function (x) { return x.mes === Number(mm) - 1; });
     } catch (errD) { Logger.log('Diferencias: ' + errD); }
     if (conEmail) mandarEmailFaltaContables_(nombreMes + ' ' + anio, facturas, sinPdfT, pend, difs);
-    return { ok: true, soloTexto: true, periodo: periodo, facturas: facturas.length, sinPdf: sinPdfT.length, esperan: pend.esperanMes.length, diferencias: difs.length, sinPagar: pend.sinPagar.length };
+    return { ok: true, soloTexto: true, periodo: periodo, facturas: facturas.length, sinPdf: sinPdfT.length, esperan: pend.esperanMes.length, diferencias: difs.length, sinPagar: pend.sinPagar.length,
+      datos: { facturas: facturas, sinPdf: sinPdfT, pend: pend, difs: difs } }; // para la pestaña FIN DE MES (FinDeMes.gs)
   }
   var excel;
   try { excel = informeMesXlsx_(anio, Number(mm) - 1, salida, 'Informe ' + nombreMes.toLowerCase() + ' ' + anio); }
