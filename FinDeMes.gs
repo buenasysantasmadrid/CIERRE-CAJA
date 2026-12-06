@@ -2,7 +2,7 @@
 // Pestaña "FIN DE MES" en ALBARANES (06/12/2026, Luciana): lo mismo que los
 // emails del día 3 (FacturasQueFaltan.gs) y del día 5 (Contables.gs,
 // "lo que falta antes de mandar a los contables"), juntos y a la vista.
-// Se elige el mes en B2 (o se marca "Actualizar" en E2) y se rellena sola.
+// El mes se elige en el menú "📒 Buenas y Santas" de arriba (MenuAlbaranes.gs).
 // No manda emails ni toca nada: solo mira.
 // ============================================================================
 
@@ -20,11 +20,7 @@ function asegurarPestanaFinDeMes_(ss) {
   hoja.getRange('A1').setValue('FIN DE MES: lo que falta').setFontWeight('bold').setFontSize(13);
   hoja.getRange('A2').setValue('Mes:').setFontWeight('bold').setHorizontalAlignment('right');
   var hoy = new Date(), mesAnt = new Date(hoy.getFullYear(), hoy.getMonth() - 1, 1);
-  hoja.getRange('B2').setNumberFormat('@').setValue(meses[mesAnt.getFullYear() === anio ? mesAnt.getMonth() : 0])
-    .setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(meses, true).setAllowInvalid(false).build())
-    .setFontWeight('bold').setBackground('#fff2cc');
-  hoja.getRange('D2').setValue('Actualizar:').setFontWeight('bold').setHorizontalAlignment('right');
-  hoja.getRange('E2').insertCheckboxes();
+  hoja.getRange('B2').setNumberFormat('@').setValue(meses[mesAnt.getFullYear() === anio ? mesAnt.getMonth() : 0]).setFontWeight('bold').setFontSize(12);
   hoja.setColumnWidth(1, 70); hoja.setColumnWidth(2, 300); hoja.setColumnWidth(3, 420); hoja.setColumnWidth(4, 110); hoja.setColumnWidth(5, 90);
   hoja.setFrozenRows(FIN_DE_MES_PRIMERA_FILA_ - 1);
   return hoja;
@@ -33,16 +29,14 @@ function asegurarPestanaFinDeMes_(ss) {
 function alEditarFinDeMes_(e) {
   var hoja = e.range.getSheet();
   if (e.range.getRow() !== 2) return;
-  var col = e.range.getColumn();
-  if (col !== 2 && col !== 5) return;
-  if (col === 5 && hoja.getRange('E2').getValue() !== true) return;
+  if (e.range.getColumn() !== 2) return; // si alguien escribe el mes a mano en B2
   generarFinDeMesEnHoja_(hoja);
 }
 
 function generarFinDeMesEnHoja_(hoja) {
   var mes = mesDelInforme_(hoja);
-  hoja.getRange('E2').setValue(false);
-  if (mes === -1) { hoja.getRange('A3').setValue('Elige primero el mes en B2'); return; }
+  try { quitarControlesEnCeldas_(hoja); } catch (errQ) {}
+  if (mes === -1) { hoja.getRange('A3').setValue('Elige el mes en el menú 📒 Buenas y Santas › Fin de mes'); return; }
   var anio = anioDePlanillaAlbaranes_(hoja.getParent());
   hoja.getRange('A3').setValue('Mirando ' + MESES_MAYUS_[mes].toLowerCase() + '… (1-2 minutos)').setFontColor('#b06000');
   SpreadsheetApp.flush();
@@ -50,7 +44,7 @@ function generarFinDeMesEnHoja_(hoja) {
     var bloques = bloquesFinDeMes_(anio, mes);
     escribirFinDeMes_(hoja, bloques);
     hoja.getRange('A3').setValue('Actualizado el ' + Utilities.formatDate(new Date(), 'Europe/Madrid', 'dd/MM HH:mm') +
-      '. Cambia el mes en B2 o marca "Actualizar" para volver a mirar.').setFontColor('#666666');
+      '. Otro mes o volver a mirar: menú 📒 Buenas y Santas › Fin de mes.').setFontColor('#666666');
   } catch (err) {
     hoja.getRange('A3').setValue('No se pudo hacer: ' + (err && err.message || err)).setFontColor('#c0392b');
   }

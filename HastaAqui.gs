@@ -19,6 +19,11 @@ function asegurarBotonHastaAqui_(hoja) {
 }
 
 function estadoHastaAqui_(hoja, color, texto) {
+  // 06/12/2026: ya no hay botón en H1:I3 (va por el menú, MenuAlbaranes.gs): el aviso sale en A3.
+  if (hoja.getRange('H1').getValue() !== 'HASTA AQUÍ') {
+    hoja.getRange('A3').setValue(texto).setFontColor({ verde: '#666666', naranja: '#b06000', hecho: '#137333', error: '#c0392b' }[color]);
+    return;
+  }
   var fondo = { verde: '#1e8e3e', naranja: '#f9ab00', hecho: '#e6f4ea', error: '#f4c7c3' }[color];
   var letra = color === 'verde' ? '#ffffff' : (color === 'hecho' ? '#137333' : '#202124');
   hoja.getRange('H1:I3').setBackground(fondo);

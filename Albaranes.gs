@@ -1452,14 +1452,10 @@ function asegurarPestanaInformeMes_(ss) {
     hoja.getRange('A1').setValue('FACTURAS DEL MES (para los contables)').setFontWeight('bold').setFontSize(13);
     hoja.getRange('A2').setValue('Mes:').setFontWeight('bold');
     var hoy = new Date();
-    hoja.getRange('B2').setNumberFormat('@').setValue(meses[hoy.getFullYear() === anio ? hoy.getMonth() : 0])
-      .setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(meses, true).setAllowInvalid(false).build())
-      .setFontWeight('bold').setBackground('#fff2cc');
-    hoja.getRange('D2').setValue('Actualizar:');
-    hoja.getRange('E2').insertCheckboxes();
+    hoja.getRange('B2').setNumberFormat('@').setValue(meses[hoy.getFullYear() === anio ? hoy.getMonth() : 0]).setFontWeight('bold').setFontSize(12);
     var url = 'https://docs.google.com/spreadsheets/d/' + ss.getId() + '/export?format=xlsx&gid=' + hoja.getSheetId();
     hoja.getRange('G2').setFormula(formulaLocal_(hoja, '=HYPERLINK("' + url + '","Descargar en Excel")')).setFontWeight('bold');
-    hoja.getRange('A3').setValue('Elige el mes en B2 y la lista se rellena sola. Con "Descargar en Excel" se baja solo esta pestaña.').setFontColor('#666666');
+    hoja.getRange('A3').setValue('Para cambiar de mes: menú 📒 Buenas y Santas › Informe del mes. Con "Descargar en Excel" se baja solo esta pestaña.').setFontColor('#666666');
     hoja.setColumnWidth(1, 95); hoja.setColumnWidth(2, 260); hoja.setColumnWidth(3, 130);
     hoja.setColumnWidths(4, 3, 115);
     hoja.setFrozenRows(INFORME_MES_PRIMERA_FILA_ - 1);
@@ -1560,7 +1556,7 @@ function generarInformeMes_(ss, hoja) {
   var mes = mesDelInforme_(hoja);
   var anio = anioDePlanillaAlbaranes_(ss);
   var ultima = Math.max(hoja.getLastRow(), INFORME_MES_PRIMERA_FILA_);
-  try { asegurarBotonHastaAqui_(hoja); } catch (errB) { Logger.log('Botón HASTA AQUÍ: ' + errB); }
+  try { quitarControlesEnCeldas_(hoja); } catch (errB) { Logger.log('Quitar casillas: ' + errB); } // todo va por el menú (MenuAlbaranes.gs)
   hoja.getRange(INFORME_MES_PRIMERA_FILA_, 1, ultima - INFORME_MES_PRIMERA_FILA_ + 1, 8).clear();
   if (mes === -1) { hoja.getRange('A3').setValue('Elige un mes en B2.'); return; }
 
@@ -1683,7 +1679,7 @@ function generarInformeMes_(ss, hoja) {
     else if (t === 'nunca') r.setFontWeight('bold').setBackground('#e7e6e6');
   });
   var nMes = MESES_MAYUS_[mes].charAt(0) + MESES_MAYUS_[mes].slice(1).toLowerCase();
-  hoja.getRange('A3').setValue(grupos.length
+  hoja.getRange('A3').setFontColor('#666666').setValue(grupos.length
     ? nMes + ' ' + anio + ': ' + resumen.reduce(function (s, r) { return s + r[1]; }, 0) + ' facturas de ' + grupos.length + ' proveedores' +
       (nEsperan ? ' · ' + nEsperan + ' esperan factura (al final)' : '') +
       ' · actualizado ' + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'dd/MM HH:mm')

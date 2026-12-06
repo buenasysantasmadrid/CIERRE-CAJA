@@ -1175,6 +1175,10 @@ function doGet(e) {
     var pm = String(parametros.muestraFaltanFacturas).split('-');
     return ContentService.createTextOutput(JSON.stringify(mandarFacturasQueFaltanDe_(Number(pm[0]), Number(pm[1]) - 1, 'MUESTRA'))).setMimeType(ContentService.MimeType.JSON);
   }
+  // Menú "📒 Buenas y Santas" de ALBARANES (MenuAlbaranes.gs): su propia clave, solo para esto.
+  if (parametros.menuAlbaranes && typeof CLAVE_MENU_ALBARANES_ !== 'undefined' && CLAVE_MENU_ALBARANES_ && parametros.claveMenu === CLAVE_MENU_ALBARANES_) {
+    return ContentService.createTextOutput(JSON.stringify(pedirMenuAlbaranes_(String(parametros.menuAlbaranes), String(parametros.mes || '')))).setMimeType(ContentService.MimeType.JSON);
+  }
   // ?finDeMes=AAAA-MM: crea/rehace la pestaña FIN DE MES de ALBARANES con ese mes (FinDeMes.gs).
   if (esClaude && parametros.finDeMes) {
     return ContentService.createTextOutput(JSON.stringify(rehacerFinDeMes_(String(parametros.finDeMes)))).setMimeType(ContentService.MimeType.JSON);

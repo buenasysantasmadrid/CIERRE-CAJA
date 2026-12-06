@@ -12,3 +12,6 @@ ClaveRutina.gs
 *.xlsx
 *.csv
 index.backup.html
+ClaveMenu.gs
+menu-albaranes/ClaveMenu.gs
+menu-albaranes/.clasp.json
