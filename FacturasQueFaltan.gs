@@ -9,6 +9,7 @@
 //   · Atlanta, Disbesa, Iberolactal y CBG (primero el albarán, después la
 //     factura): falta la factura de cada albarán del mes que no pasó a factura.
 //   · Varios, Super, Extras y Glovo no cuentan: no son fijos.
+//   · Banco (06/12/2026): lo cobrado ese mes sin factura en ALBARANES (hoja BANCO).
 // El activador se pone solo desde los guardados de la caja (Bandejas.gs).
 // ============================================================================
 
@@ -186,5 +187,41 @@ function facturasQueFaltan_(anio, mes) {
         }).join(', ')
     });
   });
+  // 06/12/2026 (Luciana): cruce con el banco. Lo cobrado ese mes que la hoja
+  // BANCO no casa con ninguna factura de ALBARANES ("Sin factura…" en la
+  // columna Cruce de MOVIMIENTOS): si ya sale arriba se le añade el cobro; si
+  // no, sale como nuevo. Pidebio y Madrid Rural (FC VYR) no cuentan.
+  try {
+    cobrosBancoSinFactura_(anio, mes).forEach(function (c) {
+      var kc = normalizarClave_(c.proveedor).replace(/[^A-Z0-9]/g, '');
+      var nota = 'cobrado en el banco el ' + c.fecha + ' (' + euros_(c.importe) + ')';
+      var ya = kc && faltan.filter(function (f) {
+        var kf = normalizarClave_(f.proveedor).replace(/[^A-Z0-9]/g, '');
+        return kf.indexOf(kc) > -1 || kc.indexOf(kf) > -1;
+      })[0];
+      if (ya) ya.que += ' · ' + nota.charAt(0).toUpperCase() + nota.slice(1);
+      else faltan.push({ proveedor: c.proveedor, que: 'Cobrado en el banco el ' + c.fecha + ' (' + euros_(c.importe) + ') y no hay factura cargada' + (c.detalle ? ' · ' + c.detalle : '') });
+    });
+  } catch (err) { Logger.log('Cruce con el banco: ' + err); }
   return faltan.sort(function (a, b) { return a.proveedor.localeCompare(b.proveedor); });
+}
+
+// Pagos del mes en la hoja BANCO (pestaña MOVIMIENTOS) sin factura en ALBARANES.
+// Columnas: A Fecha, E Observaciones, F Importe, I Proveedor, J Cruce con facturas.
+function cobrosBancoSinFactura_(anio, mes) {
+  var h = SpreadsheetApp.openById(PENDIENTES_BANCO_ID_).getSheetByName('MOVIMIENTOS');
+  if (!h || h.getLastRow() < 2) return [];
+  var fuera = [];
+  FC_VYR_PROVEEDORES_.forEach(function (p) { p.claves.forEach(function (k) { fuera.push(k.replace(/[^A-Z0-9]/g, '')); }); });
+  return h.getRange(2, 1, h.getLastRow() - 1, 10).getValues().filter(function (v) {
+    var f = v[0], imp = Number(v[5]) || 0;
+    if (!(f instanceof Date) || f.getFullYear() !== anio || f.getMonth() !== mes || imp >= 0) return false;
+    if (!/^(Sin factura|No encuentro)/i.test(String(v[9] || ''))) return false;
+    var k = normalizarClave_(v[8]).replace(/[^A-Z0-9]/g, '');
+    return fuera.indexOf(k) === -1;
+  }).map(function (v) {
+    var obs = String(v[4] || '').split('//').pop().replace(/·.*$/, '').replace(/\s+/g, ' ').trim();
+    return { proveedor: String(v[8] || '').trim() || 'Sin proveedor', fecha: Utilities.formatDate(v[0], 'Europe/Madrid', 'dd/MM'),
+      importe: Math.round(-Number(v[5]) * 100) / 100, detalle: String(v[8] || '').trim() ? '' : obs.slice(0, 60) };
+  });
 }
