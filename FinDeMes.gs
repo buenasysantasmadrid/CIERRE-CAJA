@@ -64,19 +64,25 @@ function bloquesFinDeMes_(anio, mes) {
   if (!res.ok || !res.datos) throw new Error(res.error || 'no salió lo de los contables');
   var d = res.datos;
   var corta = function (f) { return f ? fechaCorta_(String(f).slice(0, 10)) : ''; };
+  // Nº que la hoja guardó como fecha ("1/4378", "01/01"): no se puede recuperar.
+  var num = function (n) {
+    if (n instanceof Date || /GMT/.test(String(n))) return '(nº guardado como fecha en la hoja)';
+    n = String(n == null ? '' : n).trim();
+    return n ? 'nº ' + n : '';
+  };
   // "Falta la factura del mes" ya sale en el primer apartado.
   var esperan = d.pend.esperanMes.filter(function (x) { return !/FALTA LA FACTURA DEL MES/.test(x.proveedor + ' ' + (x.numero || '')); });
   return [
     { titulo: '📋 Facturas que faltan (las de cada mes y lo cobrado en el banco sin factura)', color: '#d35400', vacio: 'Están todas.',
       filas: faltan.map(function (f) { return [f.proveedor, f.que, '', '']; }) },
     { titulo: '📄 Facturas cargadas cuyo PDF no llegó por email', color: '#c0392b', vacio: 'Todas tienen su PDF.',
-      filas: d.sinPdf.map(function (f) { return [f.proveedor, f.numero ? 'nº ' + f.numero : '', f.total, corta(f.fecha)]; }) },
+      filas: d.sinPdf.map(function (f) { return [f.proveedor, num(f.numero), f.total, corta(f.fecha)]; }) },
     { titulo: '📦 Albaranes que esperan factura', color: '#e67e22', vacio: 'Ninguno.',
       filas: esperan.map(function (x) { return [x.proveedor, x.numero || '', x.total, corta(x.fecha)]; }) },
     { titulo: '💶 Diferencias entre facturas y albaranes', color: '#2471a3', vacio: 'Cuadran.',
       filas: d.difs.map(function (x) { return [x.proveedor, 'facturas ' + euros_(x.facturas) + ' · albaranes ' + euros_(x.sumaAlbaranes), x.dif, '']; }) },
     { titulo: '💳 Falta pagar', color: '#2471a3', vacio: 'Todo pagado.',
-      filas: d.pend.sinPagar.map(function (x) { return [x.proveedor, x.numero ? 'nº ' + x.numero : '', Number(x.importe) || 0, corta(x.fecha)]; }) },
+      filas: d.pend.sinPagar.map(function (x) { return [x.proveedor, num(x.numero), Number(x.importe) || 0, corta(x.fecha)]; }) },
     { titulo: '✅ Facturas del mes para los contables: ' + d.facturas.length + ' (' + euros_(d.facturas.reduce(function (s, f) { return s + f.total; }, 0)) + ')', color: '#1e8449',
       vacio: 'Cuando esté todo, pincha HASTA AQUÍ en la pestaña INFORME MES.', filas: [] }
   ];
