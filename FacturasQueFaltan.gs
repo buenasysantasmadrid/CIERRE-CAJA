@@ -16,6 +16,7 @@
 // Los que traen albarán y después la factura (nombres de pestaña de ALBARANES).
 var FALTAN_ALBARAN_LUEGO_FACTURA_ = ['ATLANTA', 'DISBESA', 'IBEROLACTAL', 'CBG'];
 
+var ERROR_BANCO_FALTAN_ = '';
 var FALTAN_NOMBRES_MES_ = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 
 function asegurarActivadorFacturasQueFaltan_() {
@@ -55,7 +56,7 @@ function mandarFacturasQueFaltanDe_(anio, mes, muestra) {
       '\n\nSi la tienes, guárdala en la carpeta "📥 Facturas nuevas".'
     : 'Están todas las facturas habituales de ' + nombreMes + '.';
   MailApp.sendEmail({ to: Session.getEffectiveUser().getEmail(), subject: asunto, htmlBody: html, body: texto });
-  return { ok: true, mes: nombreMes, faltan: faltan };
+  return { ok: true, mes: nombreMes, faltan: faltan, errorBanco: ERROR_BANCO_FALTAN_ };
 }
 
 // El mismo servicio aunque el nombre cambie de una factura a otra: lo que va
@@ -202,7 +203,7 @@ function facturasQueFaltan_(anio, mes) {
       if (ya) ya.que += ' · ' + nota.charAt(0).toUpperCase() + nota.slice(1);
       else faltan.push({ proveedor: c.proveedor, que: 'Cobrado en el banco el ' + c.fecha + ' (' + euros_(c.importe) + ') y no hay factura cargada' + (c.detalle ? ' · ' + c.detalle : '') });
     });
-  } catch (err) { Logger.log('Cruce con el banco: ' + err); }
+  } catch (err) { ERROR_BANCO_FALTAN_ = String(err); Logger.log('Cruce con el banco: ' + err); }
   return faltan.sort(function (a, b) { return a.proveedor.localeCompare(b.proveedor); });
 }
 
@@ -213,8 +214,22 @@ function cobrosBancoSinFactura_(anio, mes) {
   if (!h || h.getLastRow() < 2) return [];
   var fuera = [];
   FC_VYR_PROVEEDORES_.forEach(function (p) { p.claves.forEach(function (k) { fuera.push(k.replace(/[^A-Z0-9]/g, '')); }); });
-  return h.getRange(2, 1, h.getLastRow() - 1, 10).getValues().filter(function (v) {
-    var f = v[0], imp = Number(v[5]) || 0;
+  // La fecha y el importe pueden venir como texto ("04/11/2026", "-36,00 €").
+  var aFecha = function (x) {
+    if (x instanceof Date) return x;
+    var m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(String(x || '').trim());
+    return m ? new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1])) : null;
+  };
+  var aNumero = function (x) {
+    if (typeof x === 'number') return x;
+    var s = String(x || '').replace(/[^0-9,.\-−]/g, '').replace('−', '-');
+    if (s.indexOf(',') > -1) s = s.replace(/\./g, '').replace(',', '.');
+    return Number(s) || 0;
+  };
+  return h.getRange(2, 1, h.getLastRow() - 1, 10).getValues().map(function (v) {
+    v = v.slice(); v[0] = aFecha(v[0]); v[5] = aNumero(v[5]); return v;
+  }).filter(function (v) {
+    var f = v[0], imp = v[5];
     if (!(f instanceof Date) || f.getFullYear() !== anio || f.getMonth() !== mes || imp >= 0) return false;
     if (!/^(Sin factura|No encuentro)/i.test(String(v[9] || ''))) return false;
     var k = normalizarClave_(v[8]).replace(/[^A-Z0-9]/g, '');
