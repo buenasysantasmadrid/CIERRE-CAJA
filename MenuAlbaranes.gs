@@ -57,11 +57,13 @@ function hacerMenuAlbaranes() {
 // Las casillas y el botón de antes (desplegable en B2, "Actualizar" en D2:E2,
 // HASTA AQUÍ en H1:I3) ya no hacen falta: todo va por el menú.
 function quitarControlesEnCeldas_(hoja) {
-  var b2 = hoja.getRange('B2');
-  if (b2.getDataValidation()) b2.clearDataValidations();
-  b2.setBackground(null).setFontWeight('bold').setFontSize(12);
-  var d2 = hoja.getRange('D2:E2');
-  if (d2.getDisplayValues()[0].join('') !== '') d2.clearDataValidations().clearContent().clearFormat();
-  if (hoja.getRange('H1').getValue() === 'HASTA AQUÍ') hoja.getRange('H1:I3').breakApart().clear();
-  if (hoja.getRange('A2').getValue() === 'Mes:') hoja.getRange('A2').setValue('Mes:').setHorizontalAlignment('right');
+  // 06/12/2026 (Luciana: "limpia, que quedaron recuadros"): las casillas de
+  // H2:I2 seguían (clear() no quita las casillas), la fila 2 alta y el título vacío.
+  hoja.getRange('B2').clearDataValidations().setBackground(null).setFontWeight('bold').setFontSize(12).setHorizontalAlignment('left');
+  hoja.getRange('D2:E2').clearDataValidations().clearContent().clearFormat();
+  hoja.getRange('H1:J3').breakApart().clearDataValidations().clear();
+  hoja.getRange('A2').setFontWeight('bold').setHorizontalAlignment('right');
+  hoja.setRowHeight(1, 30); hoja.setRowHeight(2, 24); hoja.setRowHeight(3, 21);
+  if (hoja.getName() === INFORME_MES_PESTANA_ && !String(hoja.getRange('A1').getValue()).trim())
+    hoja.getRange('A1').setValue('FACTURAS DEL MES (para los contables)').setFontWeight('bold').setFontSize(13);
 }
