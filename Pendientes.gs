@@ -81,6 +81,8 @@ function actualizarPendientes() {
   try { Logger.log('Pagadas por banco: ' + JSON.stringify(marcarPagadasPorBanco_())); } catch (e) { Logger.log('Pagadas por banco: ' + e); }
   // Lo que ingresó el banco de cada datáfono, a Contabilidad (TarjetasBanco.gs).
   try { Logger.log('Tarjetas del banco: ' + JSON.stringify(tarjetasBancoEnContabilidad_())); } catch (e) { Logger.log('Tarjetas del banco: ' + e); }
+  // Meses pasados plegados en cada pestaña (AgruparMeses.gs).
+  try { Logger.log('Meses plegados: ' + JSON.stringify(agruparMesesAlbaranes_(anio))); } catch (e) { Logger.log('Meses plegados: ' + e); }
   var ss = SpreadsheetApp.openById(id);
   var ff = leerFaltaFactura_(ss);
   return { ok: true, pendientes: escribirPendientes_(ss, anio, ff.faltan, ff.mensuales) };

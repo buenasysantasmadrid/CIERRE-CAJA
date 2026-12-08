@@ -24,11 +24,6 @@ function onOpen() {
     .addSeparator()
     .addItem('Hasta aquí: preparar el paquete de los contables…', 'hastaAquiMenu')
     .addToUi();
-  try {
-    var hoja = SpreadsheetApp.getActiveSheet();
-    recordarPestana_(hoja);
-    irAbajo_(hoja);
-  } catch (err) {}
 }
 
 function anioMenu_() {
@@ -89,36 +84,3 @@ function informeMes10() { pedirMenu_('informeMes', 9); }
 function informeMes11() { pedirMenu_('informeMes', 10); }
 function informeMes12() { pedirMenu_('informeMes', 11); }
 
-// ============================================================================
-// Abrir abajo del todo (08/12/2026, Luciana): al abrir la planilla y al cambiar
-// de pestaña, ir a la última fila con datos (lo último cargado, p. ej. el mes
-// pasado), sin tener que bajar. En las pestañas de resumen no hace nada.
-// Funciona con onSelectionChange: solo salta cuando se entra en otra pestaña.
-// ============================================================================
-var NO_BAJAR_ = ['PENDIENTES', 'FIN DE MES', 'INFORME MES', 'FALTA FACTURA', 'CÓMO TRABAJA CADA PROVEEDOR', 'POR CONFIRMAR'];
-
-function irAbajo_(hoja) {
-  if (!hoja || NO_BAJAR_.indexOf(hoja.getName().toUpperCase()) > -1) return;
-  var ultima = hoja.getLastRow();
-  if (ultima < 30) return;
-  // La última fila con algo escrito en A:C (las casillas o fórmulas sueltas no cuentan)
-  var valores = hoja.getRange(1, 1, ultima, 3).getDisplayValues();
-  for (var f = ultima; f > 1; f--) {
-    if (valores[f - 1].join('').trim()) break;
-  }
-  hoja.setActiveSelection(hoja.getRange(Math.min(f + 1, hoja.getMaxRows()), 1));
-}
-
-function recordarPestana_(hoja) {
-  try { CacheService.getUserCache().put('pestanaAlbaranes', String(hoja.getSheetId()), 21600); } catch (e) {}
-}
-
-function onSelectionChange(e) {
-  try {
-    var hoja = e.range.getSheet(), id = String(hoja.getSheetId());
-    var antes = CacheService.getUserCache().get('pestanaAlbaranes');
-    if (antes === id) return;
-    recordarPestana_(hoja);
-    irAbajo_(hoja);
-  } catch (err) {}
-}

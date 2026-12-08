@@ -998,6 +998,10 @@ function doGet(e) {
   if (esClaude && parametros.anadirTpv1Banco) {
     return ContentService.createTextOutput(JSON.stringify(anadirTpv1BancoContabilidad_(String(parametros.anadirTpv1Banco), !!parametros.probar))).setMimeType(ContentService.MimeType.JSON);
   }
+  // ?agruparMeses=AAAA: pliega ya los meses pasados de ALBARANES (AgruparMeses.gs).
+  if (esClaude && parametros.agruparMeses) {
+    return ContentService.createTextOutput(JSON.stringify(agruparMesesAlbaranes_(parametros.agruparMeses))).setMimeType(ContentService.MimeType.JSON);
+  }
   if (esClaude && parametros.tarjetasBanco) {
     return ContentService.createTextOutput(JSON.stringify(tarjetasBancoEnContabilidad_(parametros.tarjetasBanco === 'mirar', parametros.tarjetasBanco === 'corregir'))).setMimeType(ContentService.MimeType.JSON);
   }
