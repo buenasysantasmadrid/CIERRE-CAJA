@@ -138,6 +138,12 @@ function facturasQueFaltan_(anio, mes) {
   var faltan = [];
   Object.keys(cuenta).forEach(function (c) {
     if (actual[c]) return;
+    // Lo que se compra pasando por la caja (albarán, ticket, foto de factura o
+    // gasto): un mes sin nada es un mes sin compras, no una factura que falta
+    // (10/12/2026: Gabarrera compra de vez en cuando y salía "suele llegar
+    // cada mes"). Las facturas de esas compras ya se vigilan por albarán.
+    var tratC = TRATAMIENTOS_[c.split(' / ')[0]];
+    if (tratC && ['ALBARAN', 'FACTURA', 'DEFINITIVA', 'GASTO'].indexOf(tratC.c) > -1) return;
     // Trimestrales (SGAE, AGEDI): falta si la última llegó hace 3 meses y no en los 2 últimos.
     if (SERVICIOS_TRIMESTRALES_FALTAN_.indexOf(c.split(' / ')[1]) > -1) { if (!hace3[c] || cuenta[c] > 1) return; }
     else if (cuenta[c] < Math.min(2, Math.max(1, mesesConHistorial(c)))) return;

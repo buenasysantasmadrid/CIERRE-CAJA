@@ -18,7 +18,9 @@
 // ============================================================================
 
 var CONTABLES_CARPETA_ = 'Contables';
-var CONTABLES_ZIP_MAX_ = 40 * 1024 * 1024; // por parte (Apps Script no maneja archivos de más de 50 MB)
+// Por parte: cada ZIP va adjunto en su propio email (10/12/2026, Luciana) y
+// Gmail no deja más de 25 MB por email (el primero lleva también el Excel).
+var CONTABLES_ZIP_MAX_ = 18 * 1024 * 1024;
 // Pestañas de ALBARANES que no son facturas de proveedores.
 var CONTABLES_PESTANAS_FUERA_ = ['EXTRAS'];
 var CONTABLES_ADJUNTOS_MAX_ = 20 * 1024 * 1024; // Gmail no deja más de 25 MB por email
@@ -147,6 +149,12 @@ function paqueteContables_(periodo, conEmail, soloTexto, hastaAqui) {
     ]);
   }
 
+  if (hastaAqui) {
+    try {
+      SpreadsheetApp.openById(buscarEnIndice_('ALBARANES', anio)).getSheetByName(INFORME_MES_PESTANA_).getRange('A3')
+        .setValue('⏳ Preparando el paquete de ' + nombreMes.toLowerCase() + ': haciendo los ZIP y los emails (2-4 minutos más)…').setFontColor('#b06000');
+    } catch (errA3) {}
+  }
   // El ZIP (en partes si hace falta).
   var partes = [[]], peso = 0;
   // Sin Excel dentro del ZIP: Luciana lo manda aparte (05/12/2026).
@@ -371,26 +379,52 @@ function mandarEmailContables_(titulo, res, sinPdf, facturas, zips, excel, pend)
       'Cargadas como "No pagado" y sin día de pago (también en el Excel).',
       pend.sinPagar.map(function (x) { return [x.proveedor, euros_(x.importe), (x.fecha ? fechaCorta_(x.fecha) : '') + (x.dias >= 2 ? ' · hace ' + x.dias + ' días' : '')]; }));
   }
-  // Adjuntos: el ZIP y el Excel, si caben en un email.
-  var peso = zips.reduce(function (t, z) { return t + z.getSize(); }, excel.getSize());
-  var adjuntar = peso <= CONTABLES_ADJUNTOS_MAX_;
-  var enlaces = zips.map(function (z) { return '<a href="' + z.getUrl() + '" style="color:#2471a3">' + esc(z.getName()) + '</a>'; }).join('<br>') +
+  // 10/12/2026, Luciana: un email por cada ZIP, para reenviarlos tal cual a
+  // los contables (el primero lleva también el Excel). Lo nuestro (qué falta,
+  // qué hay que pagar...) va en un email aparte, solo para nosotros.
+  var para = 'lfisbein@gmail.com,info@buenasysantas.es'; // 05/12/2026, Luciana
+  var n = zips.length;
+  var asunto = function (i) { return 'Facturas ' + titulo.replace(/^Facturas /, '').toLowerCase() + ' · Buenas y Santas' + (n > 1 ? ' (' + (i + 1) + ' de ' + n + ')' : ''); };
+  var enlacesDrive = zips.map(function (z) { return '<a href="' + z.getUrl() + '" style="color:#2471a3">' + esc(z.getName()) + '</a>'; }).join('<br>') +
     '<br><a href="' + excel.getUrl() + '" style="color:#2471a3">' + esc(excel.getName()) + '</a>';
+
+  // 1. Solo para nosotros: resumen y lo que hay que mirar.
   MailApp.sendEmail({
-    to: 'lfisbein@gmail.com,info@buenasysantas.es', // 05/12/2026, Luciana
-    subject: titulo + ': paquete para los contables listo',
-    attachments: adjuntar ? zips.map(function (z) { return z.getBlob(); }).concat([excel.getBlob()]) : [],
-    body: titulo + ': ' + res.pdfs + ' PDF y ' + res.facturas + ' facturas en la lista. Carpeta: ' + res.carpeta +
-      (sinPdf.length ? '\nSin PDF: ' + res.sinPdf.join('; ') : ''),
+    to: para,
+    subject: titulo + ': paquete listo — ' + (n > 1 ? 'reenvía los ' + n + ' emails' : 'reenvía el email') + ' "' + asunto(0).replace(/ \(1 de \d+\)$/, '') + '" (este no)',
+    body: titulo + ': ' + res.pdfs + ' PDF y ' + res.facturas + ' facturas. Te llegan ' + n + ' email(s) aparte para reenviar a los contables.',
     htmlBody: '<div style="font-family:Arial,Helvetica,sans-serif;max-width:640px;color:#222">' +
-      '<h1 style="font-size:20px;margin:0 0 4px">' + esc(titulo) + '</h1>' +
-      '<p style="margin:0;color:#888;font-size:13px">Paquete para los contables: ' + res.pdfs + ' PDF · ' + res.facturas + ' facturas · ' + euros_(total) + '</p>' +
+      '<h1 style="font-size:20px;margin:0 0 4px">' + esc(titulo) + ': paquete listo</h1>' +
+      '<p style="margin:0;color:#888;font-size:13px">' + res.pdfs + ' PDF · ' + res.facturas + ' facturas · ' + euros_(total) + '</p>' +
+      '<div style="margin:18px 0;padding:12px 14px;background:#e6f4ea;border-left:4px solid #1e8e3e;font-size:15px">' +
+        '<b>Qué hacer:</b> te llega' + (n > 1 ? 'n ' + n + ' emails' : ' 1 email') + ' con el asunto <b>"' + esc(asunto(0).replace(/ \(1 de \d+\)$/, '')) + (n > 1 ? ' (1 de ' + n + ')…' : '') + '"</b>. ' +
+        (n > 1 ? 'Reenvía cada uno' : 'Reenvíalo') + ' a los contables tal cual' + (n > 1 ? ' (el 1 lleva además el Excel)' : ' (lleva el ZIP y el Excel)') + '.<br>' +
+        '<span style="color:#666;font-size:13px">Este email es solo para ti: no lo reenvíes.</span></div>' +
       revisar +
-      '<h2 style="margin:28px 0 8px;font-size:17px">Para reenviar</h2>' +
-      '<p style="margin:0 0 6px;font-size:13px;color:#666">' + (adjuntar ? 'Van adjuntos en este email: el ZIP con los PDF y el Excel. También en Drive:' : 'Pesan demasiado para adjuntarlos (' + Math.round(peso / 1048576) + ' MB): aquí están en Drive.') + '</p>' +
-      '<p style="margin:0;font-size:14px;line-height:1.8">' + enlaces + '</p>' +
+      '<p style="margin:24px 0 6px;font-size:13px;color:#666">Todo está también en Drive:</p>' +
+      '<p style="margin:0;font-size:14px;line-height:1.8">' + enlacesDrive + '</p>' +
       '<p style="margin:12px 0 0;font-size:13px"><a href="' + res.carpeta + '" style="color:#2471a3">Abrir la carpeta</a></p>' +
-      '<p style="margin-top:32px;color:#aaa;font-size:11px">Se prepara al pinchar HASTA AQUÍ en ALBARANES › INFORME MES. Para mandarlo otra vez, pincha de nuevo.</p></div>'
+      '<p style="margin-top:32px;color:#aaa;font-size:11px">Se prepara con 📒 Buenas y Santas › Hasta aquí en ALBARANES. Para mandarlo otra vez, vuelve a hacerlo.</p></div>'
+  });
+
+  // 2. Para reenviar: un email por ZIP, sin nada nuestro.
+  zips.forEach(function (z, i) {
+    var adj = [z.getBlob()];
+    if (i === 0) adj.push(excel.getBlob());
+    var pesa = z.getSize() + (i === 0 ? excel.getSize() : 0);
+    var cabe = pesa <= 24 * 1024 * 1024;
+    var lleva = (n > 1 ? 'la parte ' + (i + 1) + ' de ' + n + ' de los PDF (ZIP)' : 'los PDF (ZIP)') + (i === 0 ? ' y el listado en Excel' : '');
+    MailApp.sendEmail({
+      to: para,
+      subject: asunto(i),
+      attachments: cabe ? adj : [],
+      body: 'Hola:\n\nOs mando las facturas de ' + titulo.replace(/^Facturas /, '').toLowerCase() + ' de Buenas y Santas: ' + lleva + '.' +
+        (cabe ? '' : '\nPesa demasiado para adjuntarlo; está aquí: ' + z.getUrl() + (i === 0 ? ' y ' + excel.getUrl() : '')) + '\n\nUn saludo.',
+      htmlBody: '<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#222">' +
+        '<p>Hola:</p><p>Os mando las facturas de <b>' + esc(titulo.replace(/^Facturas /, '').toLowerCase()) + '</b> de Buenas y Santas: ' + esc(lleva) + '.</p>' +
+        (cabe ? '' : '<p>Pesa demasiado para adjuntarlo: <a href="' + z.getUrl() + '">' + esc(z.getName()) + '</a>' + (i === 0 ? ' · <a href="' + excel.getUrl() + '">' + esc(excel.getName()) + '</a>' : '') + '</p>') +
+        '<p>Un saludo.</p></div>'
+    });
   });
 }
 

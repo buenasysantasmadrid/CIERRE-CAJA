@@ -44,7 +44,7 @@ function pedirMenu_(accion, mesIndex) {
   if (!r || !r.ok) { SpreadsheetApp.getUi().alert('No se pudo: ' + ((r && r.error) || 'error desconocido')); return; }
   var hoja = ss.getSheetByName(accion === 'finDeMes' ? 'FIN DE MES' : 'INFORME MES');
   if (hoja) hoja.activate();
-  ss.toast(accion === 'hastaAqui' ? 'Preparando el paquete de ' + nombre + ' para los contables (2-3 minutos). Te llegará el email.'
+  ss.toast(accion === 'hastaAqui' ? 'Preparando el paquete de ' + nombre + ' para los contables (4-6 minutos). Te llegarán los emails para reenviar; en INFORME MES (fila 3) verás cuándo está.'
     : 'Preparando ' + nombre + '… En 1-2 minutos se rellena la pestaña.', '📒 Buenas y Santas', 8);
 }
 
@@ -54,7 +54,7 @@ function hastaAquiMenu() {
   MESES_MENU_.forEach(function (n, i) { if (texto.toLowerCase().indexOf(n.toLowerCase()) > -1) mes = i; });
   if (mes === -1) { ui.alert('Primero abre el mes en 📒 Buenas y Santas › Informe del mes.'); return; }
   var resp = ui.alert('Hasta aquí: ' + MESES_MENU_[mes].toLowerCase() + ' ' + anioMenu_(),
-    'Se prepara el paquete de ' + MESES_MENU_[mes].toLowerCase() + ' (ZIP e INFORME MES) y te llega por email para los contables.\n' +
+    'Se prepara el paquete de ' + MESES_MENU_[mes].toLowerCase() + ' (tarda 4-6 minutos). Te llega un email por cada ZIP (el primero con el Excel): solo tienes que reenviarlos a los contables. Además te llega otro email solo para ti, con lo que hay que revisar.\n' +
     'Lo que llegue después irá con el mes siguiente.\n\n¿Lo preparo?', ui.ButtonSet.YES_NO);
   if (resp !== ui.Button.YES) return;
   pedirMenu_('hastaAqui', mes);

@@ -20,7 +20,9 @@ function pedirMenuAlbaranes_(accion, periodo) {
   var mes = Number(m[2]) - 1, nombre = MESES_MAYUS_[mes].charAt(0) + MESES_MAYUS_[mes].slice(1).toLowerCase() + ' ' + m[1];
   var hoja = accion === 'finDeMes' ? asegurarPestanaFinDeMes_(ss) : asegurarPestanaInformeMes_(ss);
   hoja.getRange('B2').clearDataValidations().setValue(nombre);
-  hoja.getRange('A3').setValue('Preparando ' + nombre.toLowerCase() + '… (1-2 minutos)').setFontColor('#b06000');
+  hoja.getRange('A3').setValue(accion === 'hastaAqui'
+    ? '⏳ Preparando el paquete de los contables de ' + nombre.toLowerCase() + ' (4-6 minutos). Cuando esté, aquí pondrá ✅ y te llegarán los emails.'
+    : 'Preparando ' + nombre.toLowerCase() + '… (1-2 minutos)').setFontColor('#b06000');
   PropertiesService.getScriptProperties().setProperty('menu_albaranes_pedido', JSON.stringify({ accion: accion, periodo: periodo, id: id }));
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'hacerMenuAlbaranes') ScriptApp.deleteTrigger(t); });
   ScriptApp.newTrigger('hacerMenuAlbaranes').timeBased().after(1000).create();
@@ -48,7 +50,9 @@ function hacerMenuAlbaranes() {
     var res = paqueteContables_(pedido.periodo, true, false, true);
     if (!res.ok) throw new Error(res.error);
     try { generarInformeMes_(ss, hoja); } catch (errG) { Logger.log('INFORME MES tras HASTA AQUÍ: ' + errG); }
-    estadoHastaAqui_(hoja, 'hecho', '✅ ' + mesTxt + ' enviado a los contables el ' + res.hastaAqui + '. Lo que llegue después irá con el mes siguiente.');
+    var nz = (res.zips || []).length;
+    estadoHastaAqui_(hoja, 'hecho', '✅ Paquete de ' + mesTxt + ' listo (' + res.hastaAqui + '): te llegaron ' + (nz > 1 ? nz + ' emails' : '1 email') +
+      ' "Facturas ' + mesTxt + '… · Buenas y Santas" para reenviar a los contables, y otro solo para ti con lo que hay que revisar. Lo que llegue después irá con el mes siguiente.');
   } catch (err) {
     estadoHastaAqui_(hoja, 'error', 'No se pudo enviar ' + mesTxt + ': ' + (err && err.message || err));
   }
