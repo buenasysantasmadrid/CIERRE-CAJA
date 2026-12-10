@@ -1421,7 +1421,7 @@ function facturasMensualesEnDrive_(anio, mesIndex) {
         var resto = m ? m[4] : nombre;
         if (resto.toLowerCase().indexOf(prov.getName().toLowerCase()) === 0) resto = resto.slice(prov.getName().length).trim();
         (r[clave] = r[clave] || []).push({
-          numero: resto || '(sin nº)', fecha: m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : '',
+          numero: resto || '(sin nº)', fecha: m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12) : '', // a mediodía: a medianoche la planilla lo mostraba un día antes (10/12/2026)
           // Lo leído de la factura (si se guardó desde "Facturas nuevas" o "Facturas mes"); si no, null.
           total: datos && datos.total != null ? Number(datos.total) : null,
           iva: datos && datos.iva != null ? Number(datos.iva) : null,
