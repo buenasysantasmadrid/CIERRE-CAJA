@@ -214,10 +214,10 @@ var ALBARANES_ALIAS_ = [['DISBESA CAFE', 'DELTA CAFE'], ['VIÑALS', 'WINEUP', 'V
 var ALBARANES_BUSCAR_JUNTOS_ = [['DISBESA', 'DISBESA CAFE']];
 
 // Lo cargado como "Vino" va a VIÑALS (ex WINEUP; desde el 23/11/2026 Vino ya no está en el desplegable).
-// 10/12/2026, Luciana: "Bailandera es Gabarrera": el proveedor se llama
-// GABARRERA en todas partes (la cervecera SOC.COOP.MADR. DE CERVEZA ARTESANA;
-// Bailandera es una de sus cervezas). Lo cargado como Bailandera va a GABARRERA.
-var ALBARANES_REDIRIGIR_ = { 'VINO': 'VINALS', 'BAILANDERA': 'GABARRERA' };
+// Gabarrera es el nombre VIEJO de Bailandera (25/11 y 10/12/2026, Luciana): el
+// proveedor se llama BAILANDERA en todas partes (la cervecera SOC.COOP.MADR.
+// DE CERVEZA ARTESANA). Lo cargado como Gabarrera va a BAILANDERA.
+var ALBARANES_REDIRIGIR_ = { 'VINO': 'VINALS', 'GABARRERA': 'BAILANDERA' };
 
 function pestanaAlbaranesParaProveedor_(ss, proveedor) {
   var buscado = normalizarClave_(proveedor);

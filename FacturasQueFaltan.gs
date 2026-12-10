@@ -140,7 +140,7 @@ function facturasQueFaltan_(anio, mes) {
     if (actual[c]) return;
     // Lo que se compra pasando por la caja (albarán, ticket, foto de factura o
     // gasto): un mes sin nada es un mes sin compras, no una factura que falta
-    // (10/12/2026: Gabarrera compra de vez en cuando y salía "suele llegar
+    // (10/12/2026: a Bailandera se le compra de vez en cuando y salía "suele llegar
     // cada mes"). Las facturas de esas compras ya se vigilan por albarán.
     var tratC = TRATAMIENTOS_[c.split(' / ')[0]];
     if (tratC && ['ALBARAN', 'FACTURA', 'DEFINITIVA', 'GASTO'].indexOf(tratC.c) > -1) return;

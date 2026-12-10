@@ -58,7 +58,7 @@ function hacerHastaAqui() {
     var res = paqueteContables_(pedido.periodo, true, false, true);
     if (!res.ok) throw new Error(res.error);
     hoja.getRange('H2').setValue(false);
-    estadoHastaAqui_(hoja, 'hecho', '✅ ' + mesTxt + ' enviado el ' + res.hastaAqui + ' · hasta aquí\nPincha otra vez para mandarlo de nuevo');
+    estadoHastaAqui_(hoja, 'naranja', '⏳ ' + mesTxt + ': haciendo los ZIP y sus emails…');
   } catch (err) {
     hoja.getRange('H2').setValue(false);
     estadoHastaAqui_(hoja, 'error', 'No se pudo enviar: ' + (err && err.message || err));

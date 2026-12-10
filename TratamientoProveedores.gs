@@ -26,7 +26,7 @@ var TRAT_PROP_ = 'tratamientos';
 var TRAT_QUITADOS_ = ['ALIMENTOS AUSTRALES']; // ya no se usan
 // Proveedores que cambiaron de nombre (10/12/2026, Luciana): la fila pasa al
 // nombre nuevo con lo que ya estaba elegido.
-var TRAT_RENOMBRADOS_ = { 'BAILANDERA': { clave: 'GABARRERA', nombre: 'GABARRERA' }, 'WINEUP': { clave: 'VINALS', nombre: 'VIÑALS' } };
+var TRAT_RENOMBRADOS_ = { 'GABARRERA': { clave: 'BAILANDERA', nombre: 'BAILANDERA' }, 'WINEUP': { clave: 'VINALS', nombre: 'VIÑALS' } }; // Gabarrera = nombre viejo de Bailandera
 var TRAT_FILA_CAB_ = 4;
 
 var TRAT_CAJA_ = {

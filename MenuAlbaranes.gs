@@ -49,10 +49,9 @@ function hacerMenuAlbaranes() {
   try {
     var res = paqueteContables_(pedido.periodo, true, false, true);
     if (!res.ok) throw new Error(res.error);
-    try { generarInformeMes_(ss, hoja); } catch (errG) { Logger.log('INFORME MES tras HASTA AQUÍ: ' + errG); }
-    var nz = (res.zips || []).length;
-    estadoHastaAqui_(hoja, 'hecho', '✅ Paquete de ' + mesTxt + ' listo (' + res.hastaAqui + '): te llegaron ' + (nz > 1 ? nz + ' emails' : '1 email') +
-      ' "Facturas ' + mesTxt + '… · Buenas y Santas" para reenviar a los contables, y otro solo para ti con lo que hay que revisar. Lo que llegue después irá con el mes siguiente.');
+    // El INFORME MES ya se rehízo dentro del paquete; los ZIP y sus emails
+    // siguen aparte (seguirPaqueteContables, Contables.gs), que pone el ✅.
+    estadoHastaAqui_(hoja, 'naranja', '⏳ Paquete de ' + mesTxt + ': ya te llegó el email "solo para ti"; ahora se hacen los ZIP y sus emails (' + (res.emailsEnCamino || 1) + ')…');
   } catch (err) {
     estadoHastaAqui_(hoja, 'error', 'No se pudo enviar ' + mesTxt + ': ' + (err && err.message || err));
   }

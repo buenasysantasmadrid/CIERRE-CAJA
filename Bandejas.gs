@@ -375,7 +375,7 @@ function albaranesASubcarpetaMes_(periodo) {
 // Solo Claude (GET ?renombrarCarpetasProveedor=Viejo&a=Nuevo&anio=AAAA): las
 // carpetas "Viejo" de cada mes pasan a llamarse "Nuevo" (si ya hay una
 // "Nuevo", se juntan) y los archivos "AAAA-MM-DD Viejo nº" pasan a
-// "AAAA-MM-DD Nuevo nº" (10/12/2026: Wineup → Viñals, Bailandera → Gabarrera).
+// "AAAA-MM-DD Nuevo nº" (10/12/2026: Wineup → Viñals).
 function renombrarCarpetasProveedor_(viejo, nuevo, anio) {
   var hechos = [];
   var itA = carpetaFacturas_().getFoldersByName(String(anio));

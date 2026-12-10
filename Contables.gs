@@ -155,33 +155,41 @@ function paqueteContables_(periodo, conEmail, soloTexto, hastaAqui) {
         .setValue('⏳ Preparando el paquete de ' + nombreMes.toLowerCase() + ': haciendo los ZIP y los emails (2-4 minutos más)…').setFontColor('#b06000');
     } catch (errA3) {}
   }
-  // El ZIP (en partes si hace falta).
+  // El ZIP (en partes si hace falta). Aquí solo se reparten los archivos: los
+  // ZIP se hacen en crearZipParte_. Sin Excel dentro del ZIP: Luciana lo
+  // manda aparte (05/12/2026).
   var partes = [[]], peso = 0;
-  // Sin Excel dentro del ZIP: Luciana lo manda aparte (05/12/2026).
   archivos.forEach(function (a) {
     var tam = a.archivo.getSize();
     if (peso + tam > CONTABLES_ZIP_MAX_ && partes[partes.length - 1].length) { partes.push([]); peso = 0; }
-    partes[partes.length - 1].push(a.archivo.getBlob().setName(sinCaracteresRaros_(a.carpeta) + '/' + a.archivo.getName()));
+    partes[partes.length - 1].push({ id: a.archivo.getId(), carpeta: a.carpeta });
     peso += tam;
   });
-  var zips = partes.map(function (blobs, i) {
-    var nombre = titulo + (partes.length > 1 ? ' (parte ' + (i + 1) + ' de ' + partes.length + ')' : '') + '.zip';
-    return salida.createFile(Utilities.zip(blobs, nombre));
-  });
+  // 10/12/2026: con los emails, todo junto pasaba de los 6 minutos y Google lo
+  // cortaba sin avisar (no llegó nada). Con email, los ZIP y sus emails se
+  // hacen después, en ejecuciones aparte (seguirPaqueteContables).
+  var zips = conEmail ? [] : partes.map(function (p, i) { return crearZipParte_(p, i, partes.length, titulo, salida); });
 
   var sinPdf = facturas.filter(function (f) { return f.pdf === 'NO' && !noAvisarFaltaFactura_(f.proveedor, f.total); });
   var res = {
     ok: true, periodo: periodo, carpeta: salida.getUrl(), pdfs: archivos.length, facturas: facturas.length,
     sinPdf: sinPdf.map(function (f) { return f.proveedor + ' ' + euros_(f.total) + ' (' + fechaCorta_(f.fecha) + ')'; }),
-    zips: zips.map(function (z) { return z.getName(); })
+    zips: partes.map(function (p, i) { return nombreZipParte_(titulo, i, partes.length); })
   };
   res.albaranesSinFactura = pend.albaranes.length;
   res.esperanFactura = pend.esperanMes.map(function (x) { return x.proveedor + ' ' + euros_(x.total) + (x.numero ? ' (' + x.numero + ')' : ''); });
   res.sinFacturaNunca = pend.nuncaMes.length;
   res.sinPagar = pend.sinPagar.length;
-  if (conEmail) mandarEmailContables_(titulo, res, sinPdf, facturas, zips, excel.archivo, pend);
   if (hastaAqui) props.setProperty('contables_corte_' + periodo, String(corte.getTime()));
   res.hastaAqui = Utilities.formatDate(corte, 'Europe/Madrid', 'dd/MM HH:mm');
+  if (conEmail) {
+    mandarEmailContables_(titulo, res, sinPdf, facturas, partes.length, excel.archivo, pend);
+    var est = { titulo: titulo, salidaId: salida.getId(), excelId: excel.archivo.getId(), partes: partes, i: 0,
+      albaranesId: buscarEnIndice_('ALBARANES', anio), mesTxt: nombreMes.toLowerCase(), hastaAqui: res.hastaAqui };
+    CacheService.getScriptCache().put(CONTABLES_SEGUIR_, JSON.stringify(est), 21600);
+    pedirSeguirPaquete_();
+    res.emailsEnCamino = partes.length;
+  }
   return res;
 }
 
@@ -342,7 +350,7 @@ function excelFacturas_(carpeta, titulo, facturas, extras) {
   return { blob: blob, archivo: archivo };
 }
 
-function mandarEmailContables_(titulo, res, sinPdf, facturas, zips, excel, pend) {
+function mandarEmailContables_(titulo, res, sinPdf, facturas, n, excel, pend) {
   var esc = function (s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); };
   var total = facturas.reduce(function (s, f) { return s + f.total; }, 0);
   var revisar = sinPdf.length
@@ -383,10 +391,8 @@ function mandarEmailContables_(titulo, res, sinPdf, facturas, zips, excel, pend)
   // los contables (el primero lleva también el Excel). Lo nuestro (qué falta,
   // qué hay que pagar...) va en un email aparte, solo para nosotros.
   var para = 'lfisbein@gmail.com,info@buenasysantas.es'; // 05/12/2026, Luciana
-  var n = zips.length;
   var asunto = function (i) { return 'Facturas ' + titulo.replace(/^Facturas /, '').toLowerCase() + ' · Buenas y Santas' + (n > 1 ? ' (' + (i + 1) + ' de ' + n + ')' : ''); };
-  var enlacesDrive = zips.map(function (z) { return '<a href="' + z.getUrl() + '" style="color:#2471a3">' + esc(z.getName()) + '</a>'; }).join('<br>') +
-    '<br><a href="' + excel.getUrl() + '" style="color:#2471a3">' + esc(excel.getName()) + '</a>';
+  var enlacesDrive = '<a href="' + excel.getUrl() + '" style="color:#2471a3">' + esc(excel.getName()) + '</a> (los ZIP se están haciendo: estarán en la carpeta en unos minutos)';
 
   // 1. Solo para nosotros: resumen y lo que hay que mirar.
   MailApp.sendEmail({
@@ -407,25 +413,73 @@ function mandarEmailContables_(titulo, res, sinPdf, facturas, zips, excel, pend)
       '<p style="margin-top:32px;color:#aaa;font-size:11px">Se prepara con 📒 Buenas y Santas › Hasta aquí en ALBARANES. Para mandarlo otra vez, vuelve a hacerlo.</p></div>'
   });
 
-  // 2. Para reenviar: un email por ZIP, sin nada nuestro.
-  zips.forEach(function (z, i) {
-    var adj = [z.getBlob()];
-    if (i === 0) adj.push(excel.getBlob());
-    var pesa = z.getSize() + (i === 0 ? excel.getSize() : 0);
-    var cabe = pesa <= 24 * 1024 * 1024;
-    var lleva = (n > 1 ? 'la parte ' + (i + 1) + ' de ' + n + ' de los PDF (ZIP)' : 'los PDF (ZIP)') + (i === 0 ? ' y el listado en Excel' : '');
-    MailApp.sendEmail({
-      to: para,
-      subject: asunto(i),
-      attachments: cabe ? adj : [],
-      body: 'Hola:\n\nOs mando las facturas de ' + titulo.replace(/^Facturas /, '').toLowerCase() + ' de Buenas y Santas: ' + lleva + '.' +
-        (cabe ? '' : '\nPesa demasiado para adjuntarlo; está aquí: ' + z.getUrl() + (i === 0 ? ' y ' + excel.getUrl() : '')) + '\n\nUn saludo.',
-      htmlBody: '<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#222">' +
-        '<p>Hola:</p><p>Os mando las facturas de <b>' + esc(titulo.replace(/^Facturas /, '').toLowerCase()) + '</b> de Buenas y Santas: ' + esc(lleva) + '.</p>' +
-        (cabe ? '' : '<p>Pesa demasiado para adjuntarlo: <a href="' + z.getUrl() + '">' + esc(z.getName()) + '</a>' + (i === 0 ? ' · <a href="' + excel.getUrl() + '">' + esc(excel.getName()) + '</a>' : '') + '</p>') +
-        '<p>Un saludo.</p></div>'
-    });
+}
+
+function asuntoZipContables_(titulo, i, n) {
+  return 'Facturas ' + titulo.replace(/^Facturas /, '').toLowerCase() + ' · Buenas y Santas' + (n > 1 ? ' (' + (i + 1) + ' de ' + n + ')' : '');
+}
+function nombreZipParte_(titulo, i, n) {
+  return titulo + (n > 1 ? ' (parte ' + (i + 1) + ' de ' + n + ')' : '') + '.zip';
+}
+function crearZipParte_(parte, i, n, titulo, salida) {
+  var blobs = parte.map(function (a) { var f = DriveApp.getFileById(a.id); return f.getBlob().setName(sinCaracteresRaros_(a.carpeta) + '/' + f.getName()); });
+  return salida.createFile(Utilities.zip(blobs, nombreZipParte_(titulo, i, n)));
+}
+
+// Para reenviar: un email por ZIP, sin nada nuestro (el primero con el Excel).
+function mandarEmailZipContables_(titulo, z, excel, i, n) {
+  var esc = function (s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); };
+  var adj = [z.getBlob()];
+  if (excel) adj.push(excel.getBlob());
+  var cabe = z.getSize() + (excel ? excel.getSize() : 0) <= 24 * 1024 * 1024;
+  var mes = titulo.replace(/^Facturas /, '').toLowerCase();
+  var lleva = (n > 1 ? 'la parte ' + (i + 1) + ' de ' + n + ' de los PDF (ZIP)' : 'los PDF (ZIP)') + (excel ? ' y el listado en Excel' : '');
+  MailApp.sendEmail({
+    to: 'lfisbein@gmail.com,info@buenasysantas.es',
+    subject: asuntoZipContables_(titulo, i, n),
+    attachments: cabe ? adj : [],
+    body: 'Hola:\n\nOs mando las facturas de ' + mes + ' de Buenas y Santas: ' + lleva + '.' +
+      (cabe ? '' : '\nPesa demasiado para adjuntarlo; está aquí: ' + z.getUrl() + (excel ? ' y ' + excel.getUrl() : '')) + '\n\nUn saludo.',
+    htmlBody: '<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#222">' +
+      '<p>Hola:</p><p>Os mando las facturas de <b>' + esc(mes) + '</b> de Buenas y Santas: ' + esc(lleva) + '.</p>' +
+      (cabe ? '' : '<p>Pesa demasiado para adjuntarlo: <a href="' + z.getUrl() + '">' + esc(z.getName()) + '</a>' + (excel ? ' · <a href="' + excel.getUrl() + '">' + esc(excel.getName()) + '</a>' : '') + '</p>') +
+      '<p>Un saludo.</p></div>'
   });
+}
+
+// Los ZIP del paquete y sus emails, de a poco (cada ejecución, como mucho 3,5
+// minutos; si queda algo, sigue en otra). En INFORME MES fila 3 se ve cómo va.
+var CONTABLES_SEGUIR_ = 'contables_seguir';
+function pedirSeguirPaquete_() {
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'seguirPaqueteContables') ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('seguirPaqueteContables').timeBased().after(1000).create();
+}
+function seguirPaqueteContables() {
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'seguirPaqueteContables') ScriptApp.deleteTrigger(t); });
+  var cache = CacheService.getScriptCache();
+  var est = JSON.parse(cache.get(CONTABLES_SEGUIR_) || 'null');
+  if (!est) return;
+  var hoja = null;
+  try { hoja = SpreadsheetApp.openById(est.albaranesId).getSheetByName(INFORME_MES_PESTANA_); } catch (e) {}
+  var estado = function (color, texto) { if (hoja) hoja.getRange('A3').setValue(texto).setFontColor(color); };
+  var n = est.partes.length, t0 = Date.now();
+  try {
+    var salida = DriveApp.getFolderById(est.salidaId);
+    while (est.i < n && Date.now() - t0 < 3.5 * 60 * 1000) {
+      estado('#b06000', '⏳ Paquete de ' + est.mesTxt + ': mandando el email ' + (est.i + 1) + ' de ' + n + '…');
+      var z = crearZipParte_(est.partes[est.i], est.i, n, est.titulo, salida);
+      mandarEmailZipContables_(est.titulo, z, est.i === 0 ? DriveApp.getFileById(est.excelId) : null, est.i, n);
+      est.i++;
+      cache.put(CONTABLES_SEGUIR_, JSON.stringify(est), 21600);
+    }
+    if (est.i < n) { pedirSeguirPaquete_(); return; }
+    cache.remove(CONTABLES_SEGUIR_);
+    estado('#137333', '✅ Paquete de ' + est.mesTxt + ' listo (' + est.hastaAqui + '): te llegaron ' + (n > 1 ? n + ' emails' : '1 email') + ' "Facturas ' + est.mesTxt +
+      '… · Buenas y Santas" para reenviar a los contables, y otro solo para ti. Lo que llegue después irá con el mes siguiente.');
+  } catch (err) {
+    estado('#c0392b', '❌ No se pudo terminar el paquete de ' + est.mesTxt + ' (iba por el email ' + (est.i + 1) + ' de ' + n + '): ' + (err && err.message || err) + '. Vuelve a hacer Hasta aquí.');
+    try { registrarError_('el paquete de los contables no se terminó', String(err && err.stack || err)); } catch (e2) {}
+  }
 }
 
 // La pestaña INFORME MES de ALBARANES del mes, rehecha y guardada como .xlsx.
