@@ -73,19 +73,35 @@ function idDeUrlDrive_(url) {
 // Lo que corre cada 2 horas (activador aparte de actualizarDocumentosAlbaranes:
 // juntas pasan de los 6 minutos). Los albaranes sin factura los lee de la
 // pestaña FALTA FACTURA, que hace documentosAlbaranes_.
+// 10/12/2026: todo junto tardaba casi 6 minutos (el límite de Google) y se
+// cortaba: PENDIENTES se quedó sin actualizar desde el 09/12 00:30 (seguía
+// diciendo que faltaba la factura de Pollería, que llegó el 09/12). Ahora en
+// dos ejecuciones: primero lo del banco y después, en otra, la pestaña.
 function actualizarPendientes() {
+  try { trabajosBancoPendientes_(); } catch (e) { Logger.log('Banco: ' + e); }
+  pedirActualizarPendientes_('escribirPendientesAhora');
+  return { ok: true, pestanaEnSegundoPaso: true };
+}
+function escribirPendientesAhora() {
+  borrarActivador_('escribirPendientesAhora');
+  return escribirPendientesSolo_();
+}
+function escribirPendientesSolo_() {
   var anio = new Date().getFullYear();
   var id = buscarEnIndice_('ALBARANES', String(anio));
   if (!id) return { ok: false, error: 'No hay ALBARANES ' + anio };
+  var ss = SpreadsheetApp.openById(id);
+  var ff = leerFaltaFactura_(ss);
+  return { ok: true, pendientes: escribirPendientes_(ss, anio, ff.faltan, ff.mensuales) };
+}
+function trabajosBancoPendientes_() {
+  var anio = new Date().getFullYear();
   // Lo que el banco ya pagó y seguía NO PAGADO pasa a pagado (PagadasBanco.gs).
   try { Logger.log('Pagadas por banco: ' + JSON.stringify(marcarPagadasPorBanco_())); } catch (e) { Logger.log('Pagadas por banco: ' + e); }
   // Lo que ingresó el banco de cada datáfono, a Contabilidad (TarjetasBanco.gs).
   try { Logger.log('Tarjetas del banco: ' + JSON.stringify(tarjetasBancoEnContabilidad_())); } catch (e) { Logger.log('Tarjetas del banco: ' + e); }
   // Meses pasados plegados en cada pestaña (AgruparMeses.gs).
   try { Logger.log('Meses plegados: ' + JSON.stringify(agruparMesesAlbaranes_(anio))); } catch (e) { Logger.log('Meses plegados: ' + e); }
-  var ss = SpreadsheetApp.openById(id);
-  var ff = leerFaltaFactura_(ss);
-  return { ok: true, pendientes: escribirPendientes_(ss, anio, ff.faltan, ff.mensuales) };
 }
 
 // Las dos tablas de la pestaña FALTA FACTURA (escribirFaltaFactura_), en el
@@ -290,7 +306,8 @@ function escribirPendientes_(ss, anio, faltan, mensuales) {
     diferenciasFacturasDelMes_(ss, Number(anio)).forEach(function (x) {
       poner('diferencia', x.proveedor, new Date(x.anio, x.mes, 1, 12), x.numeros, x.dif,
         'Facturas de ' + PENDIENTES_MESES_[x.mes] + ' (' + x.n + '): ' + euros_(x.facturas) + ' · sus ' + x.albaranes + ' albaranes: ' + euros_(x.sumaAlbaranes) +
-        ' · diferencia ' + (x.dif > 0 ? '+' : '') + euros_(x.dif) + (x.dif > 0 ? ' (las facturas son más)' : ' (falta facturar o falta una factura)'),
+        ' · diferencia ' + (x.dif > 0 ? '+' : '') + euros_(x.dif) + (x.dif > 0 ? ' (las facturas son más)' :
+          x.minimasEfectivo > x.n ? ' (falta otra factura: lo pagado en efectivo nunca va en una factura de más de 1.000 €, así que tienen que ser al menos ' + x.minimasEfectivo + ')' : ' (falta facturar o falta una factura)'),
         x.url, 'mensualdif|' + x.clave + '|' + x.anio + '-' + x.mes + '|' + x.facturas.toFixed(2) + '|' + x.sumaAlbaranes.toFixed(2),
         textoMesPendientes_(x.anio, x.mes));
     });
@@ -514,10 +531,25 @@ function actualizarPendientesAMano2() {
 
 // Cuánto puede no cuadrar la factura del mes con sus albaranes sin avisar:
 // Iberolactal ±5 € (05/12/2026, Luciana); los demás, céntimos.
+// 10/12/2026, Luciana: la suma de las facturas del mes cuadra con la de los
+// albaranes más o menos 10 € (Pollería: 2 facturas, 1.213,72 € y albaranes
+// 1.213,74 €).
 var TOLERANCIA_FACTURA_MES_ = { IBEROLACTAL: 5 };
+var TOLERANCIA_FACTURA_MES_GENERAL_ = 10;
 function toleranciaFacturaMes_(proveedor) {
   var t = TOLERANCIA_FACTURA_MES_[normalizarClave_(proveedor)];
-  return t != null ? t : 0.05;
+  return t != null ? t : TOLERANCIA_FACTURA_MES_GENERAL_;
+}
+
+// 10/12/2026, Luciana: lo que se paga en EFECTIVO nunca lleva una factura de
+// más de 1.000 €. Si los albaranes del mes pagados en efectivo suman más, el
+// proveedor manda 2 o más facturas (Pollería: 533,27 + 680,45 €). Devuelve
+// cuántas facturas hay que esperar como mínimo (0 si no hay nada en efectivo).
+var EFECTIVO_MAX_FACTURA_ = 1000;
+function facturasMinimasEfectivo_(filas) {
+  var ef = 0;
+  (filas || []).forEach(function (f) { if (f.importe && normalizarClave_(f.forma) === 'EFECTIVO') ef += f.importe; });
+  return ef > 0 ? Math.ceil(Math.round(ef * 100) / 100 / EFECTIVO_MAX_FACTURA_) : 0;
 }
 
 // Proveedores con factura del mes: meses ya terminados (los 3 últimos de este
@@ -540,7 +572,8 @@ function diferenciasFacturasDelMes_(ss, anio) {
       var dif = Math.round((sumaF - sumaA) * 100) / 100;
       if (Math.abs(dif) <= toleranciaFacturaMes_(clave)) return;
       r.push({ proveedor: hoja.getName(), clave: clave, anio: anio, mes: mes, n: lista.length, numeros: lista.map(function (p) { return p.numero; }).join(', '),
-        facturas: sumaF, sumaAlbaranes: sumaA, albaranes: filas.length, dif: dif, url: lista[0].url || '' });
+        facturas: sumaF, sumaAlbaranes: sumaA, albaranes: filas.length, dif: dif, url: lista[0].url || '',
+        minimasEfectivo: facturasMinimasEfectivo_(filas) });
     });
   }
   return r;

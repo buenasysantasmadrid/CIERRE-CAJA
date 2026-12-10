@@ -100,8 +100,8 @@ function guardarProveedoresParaLeer_(lista) {
 function proveedoresParaLeer_() {
   try {
     var guardada = PropertiesService.getScriptProperties().getProperty('proveedores_ia');
-    // Viñals Wine & Food = Wineup (05/12/2026, Luciana).
-    if (guardada) return JSON.parse(guardada).map(function (n) { return /^wineup/i.test(n) && !/vi[ñn]als/i.test(n) ? n + ' (en la factura: VIÑALS WINE & FOOD S.L.)' : n; });
+    // Viñals Wine & Food (antes "Wineup"; 05/12 y 10/12/2026, Luciana).
+    if (guardada) return JSON.parse(guardada).map(function (n) { return /^(wineup|vi[ñn]als)$/i.test(n) ? 'Viñals (en la factura: VIÑALS WINE & FOOD S.L.)' : n; });
   } catch (err) { /* abajo */ }
   var id = buscarEnIndice_('ALBARANES', Utilities.formatDate(new Date(), 'Europe/Madrid', 'yyyy'));
   if (!id) return [];
@@ -307,8 +307,20 @@ function guardarFacturaMensual_(archivo, raiz, ss, proveedor, fecha, numero, imp
     if (jm && jm.total != null) { sumaF += Number(jm.total) || 0; nF++; }
   }
   sumaF = Math.round(sumaF * 100) / 100;
+  // Las fotos de los albaranes de ese mes, a <proveedor>/Albaranes (10/12/2026,
+  // Luciana): en la carpeta del proveedor quedan solo las facturas.
+  var movidas = 0;
+  try { movidas = albaranesASubcarpeta_(dir); } catch (errAlb) { Logger.log('Albaranes a subcarpeta: ' + errAlb); }
   var cual = proveedor + (numero ? ' nº ' + numero : '') + ', factura de ' + nombreMes + ' ' + anio + ', ' + euros_(importe);
   var r = { hecha: '', proveedor: proveedor, importe: importe, avisos: [], enlace: archivo.getUrl() };
+  // Lo pagado en efectivo nunca va en una factura de más de 1.000 € (10/12/2026,
+  // Luciana): si sus albaranes se pagaron en efectivo y la factura dice más,
+  // seguramente se leyó mal; y si el mes pasa de 1.000 €, llegan 2 o más.
+  var minimas = b ? facturasMinimasEfectivo_(b.filas) : 0;
+  if (minimas && importe > EFECTIVO_MAX_FACTURA_) {
+    r.avisos.push({ tipo: 'diferencia', que: 'La factura dice ' + euros_(importe) + ' y se paga en efectivo: ninguna factura en efectivo pasa de 1.000 €. ¿Se leyó bien el total?' });
+  }
+  if (movidas) r.albaranesMovidos = movidas;
   if (suma == null || !n) {
     r.hecha = cual + ': guardada como la factura del mes';
     r.problema = cual + ': no encontré albaranes de ' + proveedor + ' en ' + nombreMes + ' en ALBARANES para comparar.';
@@ -318,12 +330,92 @@ function guardarFacturaMensual_(archivo, raiz, ss, proveedor, fecha, numero, imp
   } else if (sumaF < suma) {
     // Puede llegar otra factura del mes: no es un aviso todavía (PENDIENTES lo
     // compara cuando el mes ya terminó).
-    r.hecha = cual + ': guardada como factura del mes; ' + (nF > 1 ? 'las ' + nF + ' facturas suman ' : 'suma ') + euros_(sumaF) + ' y los ' + n + ' albaranes ' + euros_(suma) + ' (faltan ' + euros_(suma - sumaF) + ': puede llegar otra factura)';
+    r.hecha = cual + ': guardada como factura del mes; ' + (nF > 1 ? 'las ' + nF + ' facturas suman ' : 'suma ') + euros_(sumaF) + ' y los ' + n + ' albaranes ' + euros_(suma) + ' (faltan ' + euros_(suma - sumaF) + ': ' +
+      (minimas > nF ? 'en efectivo cada factura es de 1.000 € como mucho, así que tiene que llegar otra' : 'puede llegar otra factura') + ')';
   } else {
     r.hecha = cual + ': guardada como factura del mes (los ' + n + ' albaranes suman ' + euros_(suma) + ')';
     r.avisos.push({ tipo: 'diferencia', que: 'Facturas del mes ' + euros_(sumaF) + (nF > 1 ? ' (' + nF + ' facturas)' : '') + ' y sus ' + n + ' albaranes de ' + nombreMes + ' suman ' + euros_(suma) + ' (+' + euros_(sumaF - suma) + '): ¿falta cargar algún albarán?' });
   }
   return r;
+}
+
+// Las fotos de albaranes (todo lo que no es "factura") de la carpeta de un
+// proveedor en un mes pasan a su subcarpeta "Albaranes". Devuelve cuántas.
+function albaranesASubcarpeta_(dirProv) {
+  var hayFactura = false, mover = [];
+  var fs = dirProv.getFiles();
+  while (fs.hasNext()) {
+    var f = fs.next(), d = String(f.getDescription() || '').split('\n')[0];
+    if (d === 'factura') { hayFactura = true; continue; }
+    mover.push(f);
+  }
+  if (!hayFactura || !mover.length) return 0;
+  var sub = carpetaHija_(dirProv, 'Albaranes'), n = 0;
+  mover.forEach(function (f) { try { f.moveTo(sub); n++; } catch (e) { Logger.log('No se pudo mover ' + f.getName() + ': ' + e); } });
+  return n;
+}
+
+// Solo Claude (GET ?albaranesASubcarpeta=AAAA-MM): lo mismo para los
+// proveedores con factura del mes que ya tienen la factura de ese mes en Drive.
+function albaranesASubcarpetaMes_(periodo) {
+  var p = String(periodo).split('-'), r = {};
+  var itA = carpetaFacturas_().getFoldersByName(p[0]);
+  if (!itA.hasNext()) return { ok: false, error: 'No hay ' + p[0] };
+  var itM = itA.next().getFoldersByName(p[1]);
+  if (!itM.hasNext()) return { ok: false, error: 'No hay ' + periodo };
+  var provs = itM.next().getFolders();
+  while (provs.hasNext()) {
+    var prov = provs.next();
+    if (INFORME_MES_FACTURA_MENSUAL_.indexOf(normalizarClave_(prov.getName())) === -1) continue;
+    r[prov.getName()] = albaranesASubcarpeta_(prov);
+  }
+  return { ok: true, movidas: r };
+}
+
+// Solo Claude (GET ?renombrarCarpetasProveedor=Viejo&a=Nuevo&anio=AAAA): las
+// carpetas "Viejo" de cada mes pasan a llamarse "Nuevo" (si ya hay una
+// "Nuevo", se juntan) y los archivos "AAAA-MM-DD Viejo nº" pasan a
+// "AAAA-MM-DD Nuevo nº" (10/12/2026: Wineup → Viñals, Bailandera → Gabarrera).
+function renombrarCarpetasProveedor_(viejo, nuevo, anio) {
+  var hechos = [];
+  var itA = carpetaFacturas_().getFoldersByName(String(anio));
+  if (!itA.hasNext()) return { ok: false, error: 'No hay ' + anio };
+  var meses = itA.next().getFolders();
+  var renombrar = function (carpeta) {
+    var fs = carpeta.getFiles(), n = 0;
+    while (fs.hasNext()) {
+      var f = fs.next(), nom = f.getName();
+      var m = /^(\d{4}-\d{2}-\d{2} )(.*)$/.exec(nom);
+      if (m && m[2].toLowerCase().indexOf(viejo.toLowerCase() + ' ') === 0) {
+        try { f.setName(m[1] + nuevo + m[2].slice(viejo.length)); n++; } catch (e) { hechos.push('No se pudo renombrar ' + nom + ': ' + e); }
+      }
+    }
+    var subs = carpeta.getFolders();
+    while (subs.hasNext()) n += renombrar(subs.next());
+    return n;
+  };
+  while (meses.hasNext()) {
+    var mes = meses.next();
+    var it = mes.getFoldersByName(viejo);
+    while (it.hasNext()) {
+      var dv = it.next();
+      var yaNuevo = mes.getFoldersByName(nuevo);
+      var archivos = renombrar(dv);
+      if (yaNuevo.hasNext()) {
+        var dn = yaNuevo.next();
+        var fs2 = dv.getFiles(); while (fs2.hasNext()) fs2.next().moveTo(dn);
+        var ss2 = dv.getFolders(); while (ss2.hasNext()) { var s2 = ss2.next(); var igual = dn.getFoldersByName(s2.getName());
+          if (igual.hasNext()) { var d2 = igual.next(), f3 = s2.getFiles(); while (f3.hasNext()) f3.next().moveTo(d2); try { s2.setTrashed(true); } catch (e) {} }
+          else s2.moveTo(dn); }
+        try { dv.setTrashed(true); } catch (e) {}
+        hechos.push(mes.getName() + ': juntada con "' + nuevo + '" (' + archivos + ' archivos renombrados)');
+      } else {
+        dv.setName(nuevo);
+        hechos.push(mes.getName() + ': "' + viejo + '" → "' + nuevo + '" (' + archivos + ' archivos renombrados)');
+      }
+    }
+  }
+  return { ok: true, hechos: hechos };
 }
 
 // "Facturas nuevas" con dudas: no se carga nada; queda en "⚠️ Revisar".

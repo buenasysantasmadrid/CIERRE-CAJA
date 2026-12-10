@@ -208,18 +208,23 @@ function asegurarPestanaGlovoAlbaranes_(ss) {
 // Proveedores que cambiaron de nombre: cualquiera de los nombres de un grupo
 // encuentra la pestaña, se llame como se llame (el primero es el nuevo).
 // Delta Cafe es el café de Disbesa (18/11/2026).
-var ALBARANES_ALIAS_ = [['DISBESA CAFE', 'DELTA CAFE']];
+// Wineup se llama VIÑALS en todas partes (10/12/2026, Luciana).
+var ALBARANES_ALIAS_ = [['DISBESA CAFE', 'DELTA CAFE'], ['VIÑALS', 'WINEUP', 'VINALS WINE', 'VINALS WINE & FOOD']];
 // Pestañas donde puede estar el albarán de una factura de ese proveedor.
 var ALBARANES_BUSCAR_JUNTOS_ = [['DISBESA', 'DISBESA CAFE']];
 
-// Lo cargado como "Vino" va a WINEUP (desde el 23/11/2026 Vino ya no está en el desplegable).
-var ALBARANES_REDIRIGIR_ = { 'VINO': 'WINEUP', 'GABARRERA': 'BAILANDERA' }; // Gabarrera = Bailandera (25/11/2026)
+// Lo cargado como "Vino" va a VIÑALS (ex WINEUP; desde el 23/11/2026 Vino ya no está en el desplegable).
+// 10/12/2026, Luciana: "Bailandera es Gabarrera": el proveedor se llama
+// GABARRERA en todas partes (la cervecera SOC.COOP.MADR. DE CERVEZA ARTESANA;
+// Bailandera es una de sus cervezas). Lo cargado como Bailandera va a GABARRERA.
+var ALBARANES_REDIRIGIR_ = { 'VINO': 'VINALS', 'BAILANDERA': 'GABARRERA' };
 
 function pestanaAlbaranesParaProveedor_(ss, proveedor) {
   var buscado = normalizarClave_(proveedor);
   if (!buscado) return null;
   buscado = ALBARANES_REDIRIGIR_[buscado] || buscado;
-  var nombres = ALBARANES_ALIAS_.filter(function (g) { return g.indexOf(buscado) > -1; })[0] || [buscado];
+  var nombres = ALBARANES_ALIAS_.map(function (g) { return g.map(normalizarClave_); })
+    .filter(function (g) { return g.indexOf(buscado) > -1; })[0] || [buscado];
   var hojas = ss.getSheets();
   for (var i = 0; i < hojas.length; i++) {
     var nombre = hojas[i].getName();
@@ -240,7 +245,7 @@ function renombrarPestanasAlias_(anio) {
   ALBARANES_ALIAS_.forEach(function (g) {
     var hoja = pestanaAlbaranesParaProveedor_(ss, g[0]);
     if (!hoja) { hechos.push(g[0] + ': no hay pestaña'); return; }
-    if (normalizarClave_(hoja.getName()) === g[0]) { hechos.push(g[0] + ': ya se llamaba así'); return; }
+    if (hoja.getName() === g[0]) { hechos.push(g[0] + ': ya se llamaba así'); return; }
     var viejo = hoja.getName();
     hoja.setName(g[0]);
     hechos.push(viejo + ' → ' + g[0]);
@@ -768,7 +773,7 @@ var ALBARANES_ENC_NORMAL_ = ['FECHA', 'Nº FACTURA', 'IVA', 'IMPORTE', 'OBERVACI
 var ALBARANES_ENC_CON_PROVEEDOR_ = ['FECHA', 'PROVEEDOR', 'Nº FACTURA', 'IVA', 'IMPORTE', 'OBERVACIONES', 'FORMA DE PAGO', 'DIA DE PAGO', 'VARIOS'];
 var ALBARANES_PESTANAS_CON_PROVEEDOR_ = ['VARIOS', 'SUPER', 'SERVICIOS', 'FC VYR'];
 var ALBARANES_PESTANAS_SIN_CAMBIO_ = ['EXTRAS'];
-var ALBARANES_PROVEEDORES_NUEVOS_ = ['LOS FUENTEÑOS', 'WINEUP'];
+var ALBARANES_PROVEEDORES_NUEVOS_ = ['LOS FUENTEÑOS', 'VIÑALS'];
 
 function letraColumna_(n) { // 1 -> A
   var s = '';

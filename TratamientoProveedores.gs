@@ -23,7 +23,10 @@
 var TRAT_PESTANA_ = 'CÓMO TRABAJA CADA PROVEEDOR';
 ALBARANES_PESTANAS_EXCLUIDAS_.push(TRAT_PESTANA_);
 var TRAT_PROP_ = 'tratamientos';
-var TRAT_QUITADOS_ = ['ALIMENTOS AUSTRALES', 'GABARRERA']; // ya no se usan (Gabarrera = Bailandera)
+var TRAT_QUITADOS_ = ['ALIMENTOS AUSTRALES']; // ya no se usan
+// Proveedores que cambiaron de nombre (10/12/2026, Luciana): la fila pasa al
+// nombre nuevo con lo que ya estaba elegido.
+var TRAT_RENOMBRADOS_ = { 'BAILANDERA': { clave: 'GABARRERA', nombre: 'GABARRERA' }, 'WINEUP': { clave: 'VINALS', nombre: 'VIÑALS' } };
 var TRAT_FILA_CAB_ = 4;
 
 var TRAT_CAJA_ = {
@@ -74,7 +77,7 @@ function textoTratamiento_(c, f) {
     NADA: 'No se carga nada en la caja. '
   }[c] || '';
   var fac = {
-    MENSUAL: 'A fin de mes llega UNA factura con todos los albaranes: guardo el PDF como la factura del mes y comparo su total con la suma de los albaranes (si no coincide, sale en PENDIENTES). Si a principios del mes siguiente no llegó, sale en PENDIENTES.',
+    MENSUAL: 'A fin de mes llegan UNA o VARIAS facturas con todos los albaranes (lo pagado en efectivo nunca va en una factura de más de 1.000 €: si el mes pasa de 1.000 €, llegan 2 o más). Guardo los PDF como facturas del mes, paso las fotos de los albaranes de ese mes a la subcarpeta "Albaranes" y comparo la SUMA de las facturas con la de los albaranes (más o menos 10 €; si no cuadra, sale en PENDIENTES). Si a principios del mes siguiente no llegó ninguna, sale en PENDIENTES.',
     POR_ALBARAN: 'Después va llegando la factura de cada albarán: la busco por importe y fecha y el albarán pasa a factura. Los albaranes que siguen sin factura salen en PENDIENTES.',
     DE_FACTURA: 'Después llega por email la misma factura escaneada: cambio la foto por el PDF del email y no la cargo dos veces.',
     TRIMESTRAL: 'Cada 3 meses llega UNA factura con todos los albaranes del trimestre: guardo el PDF como la factura y no la espero hasta que acaba el trimestre (marzo, junio, septiembre, diciembre). Si a principios del mes siguiente no llegó, sale en PENDIENTES.',
@@ -124,13 +127,20 @@ function actualizarTratamientos_(ss, rehacer) {
   // ALBARANES con lo viejo, pero no salen aquí.
   var quitados = false;
   TRAT_QUITADOS_.forEach(function (k) { if (filas[k]) { delete filas[k]; quitados = true; } });
+  Object.keys(TRAT_RENOMBRADOS_).forEach(function (k) {
+    var n = TRAT_RENOMBRADOS_[k];
+    if (filas[k]) {
+      if (!filas[n.clave] || !filas[n.clave].c) { filas[n.clave] = filas[k]; filas[n.clave].nombre = n.nombre; }
+      delete filas[k]; quitados = true;
+    } else if (filas[n.clave] && filas[n.clave].nombre !== n.nombre) { filas[n.clave].nombre = n.nombre; quitados = true; }
+  });
   // Las pestañas de proveedor de la planilla (las que no están, se añaden).
   var docs = null;
   ss.getSheets().forEach(function (s) {
     var nombre = s.getName(), clave = normalizarClave_(nombre);
     if (ALBARANES_PESTANAS_EXCLUIDAS_.indexOf(nombre) > -1 || nombre === INFORME_MES_PESTANA_ || filas[clave]) return;
     if (/^(FALTA FACTURA|PENDIENTES|NOO|VINO)$/.test(clave)) return;
-    if (TRAT_QUITADOS_.indexOf(clave) > -1) return;
+    if (TRAT_QUITADOS_.indexOf(clave) > -1 || TRAT_RENOMBRADOS_[clave]) return;
     if (!docs) docs = cuentaDocumentosPorPestana_(ss);
     var sup = suponerTratamiento_(clave, docs[nombre]);
     filas[clave] = { nombre: nombre, c: sup.c, f: sup.f, quien: sup.c ? 'Claude (suposición: revisar)' : 'Falta elegir' };

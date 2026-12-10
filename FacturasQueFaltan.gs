@@ -149,7 +149,21 @@ function facturasQueFaltan_(anio, mes) {
   var pdfs = facturasMensualesEnDrive_(anio, mes);
   INFORME_MES_FACTURA_MENSUAL_.forEach(function (clave) {
     var x = actual[clave];
-    if (!x || (pdfs[clave] || []).length) return;
+    if (!x) return;
+    // Pueden ser varias facturas en el mes (10/12/2026, Luciana): si ya llegó
+    // alguna pero la suma no llega a la de los albaranes, falta otra (lo
+    // pagado en efectivo nunca va en una factura de más de 1.000 €).
+    var llegadas = pdfs[clave] || [];
+    if (llegadas.length) {
+      if (esTrimestral_(clave) || llegadas.some(function (p) { return p.total == null; })) return;
+      var sumaF = Math.round(llegadas.reduce(function (s, p) { return s + p.total; }, 0) * 100) / 100;
+      var falta = Math.round((x.total - sumaF) * 100) / 100;
+      if (falta > toleranciaFacturaMes_(clave)) {
+        faltan.push({ proveedor: x.nombre, que: 'Falta otra factura del mes: llegaron ' + llegadas.length + ' (' + euros_(sumaF) + ') y los ' + x.n + ' albaranes suman ' +
+          euros_(Math.round(x.total * 100) / 100) + ' (faltan ' + euros_(falta) + ')' });
+      }
+      return;
+    }
     // Cada 3 meses: solo al acabar el trimestre, y vale la de cualquiera de sus meses.
     if (esTrimestral_(clave)) {
       if (mes % 3 !== 2) return;

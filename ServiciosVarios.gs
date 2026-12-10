@@ -10,7 +10,7 @@
 
 // [nombre que queda como detalle (null = el nombre leído), palabras con que se reconoce]
 var SERVICIOS_CONOCIDOS_ = [
-  ['Carsan', ['carsan']], ['GSC', ['gsc', 'grupo de software', 'software y consulting', 'software consulting']], ['Prosegur', ['prosegur']],
+  ['Carsan', ['carsan']], ['GSC', ['gsc', 'grupo de software', 'grupo software', 'software y consulting', 'software consulting']] /* GSC = Grupo (de) Software y Consulting (10/12/2026, Luciana) */, ['Prosegur', ['prosegur']],
   ['Logos Energía', ['logos energia', 'logos energy', 'logos']], ['Love Energy', ['love energy', 'love energia', 'love']],
   ['Endered', ['endered', 'edenred']], ['Mapfre', ['mapfre']], ['O2', ['o2']], ['Pluxee', ['pluxee', 'pluxe']], ['Up', ['up']],
   ['AGEDI-AIE', ['agedi']],
@@ -139,7 +139,7 @@ function pasarServiciosAVarios_(anio, probar) {
 // una pestaña de ALBARANES (para revisar), con el id completo.
 function listarPestanaAlbaranes_(anio, pestana, desdeMes) {
   var ss = SpreadsheetApp.openById(buscarEnIndice_('ALBARANES', String(anio)));
-  var hoja = ss.getSheetByName(pestana) || pestanaAlbaranesParaProveedor_(ss, pestana); // por su nombre exacto primero (GABARRERA redirige a BAILANDERA)
+  var hoja = ss.getSheetByName(pestana) || pestanaAlbaranesParaProveedor_(ss, pestana); // por su nombre exacto primero (BAILANDERA redirige a GABARRERA)
   if (!hoja) return { ok: false, error: 'No hay pestaña ' + pestana, pestanas: ss.getSheets().map(function (h) { return h.getName(); }) };
   var filas = [];
   filasEncabezadoAlbaranes_(hoja).forEach(function (filaEnc, mes) {
@@ -229,11 +229,11 @@ function borrarPestanaNoo_(anio, probar) {
 // pasa esas filas de una pestaña de ALBARANES a otra (columnas por su nombre).
 function moverFilasAlbaranes_(anio, de, a, ids, probar) {
   var ss = SpreadsheetApp.openById(buscarEnIndice_('ALBARANES', String(anio)));
-  // La de origen por su nombre exacto (VINO redirige a WINEUP en pestanaAlbaranesParaProveedor_).
+  // La de origen por su nombre exacto (VINO redirige a VIÑALS en pestanaAlbaranesParaProveedor_).
   var hDe = ss.getSheetByName(de) || pestanaAlbaranesParaProveedor_(ss, de), hA = pestanaAlbaranesParaProveedor_(ss, a);
   if (!hDe || !hA) return { ok: false, error: 'No están las pestañas ' + de + ' y ' + a };
   var quiero = {}; ids.forEach(function (x) { quiero[x] = true; });
-  var encDe = filasEncabezadoAlbaranes_(hDe), encA = filasEncabezadoAlbaranes_(hA), hechos = [], meses = [];
+  var encDe = filasEncabezadoAlbaranes_(hDe), encA = filasEncabezadoAlbaranes_(hA), hechos = [], meses = [], movidos = {};
   var lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
@@ -261,7 +261,18 @@ function moverFilasAlbaranes_(anio, de, a, ids, probar) {
       reescribirBloqueAlbaranes_(hA, encA[mes], {}, pasan);
       guardarBloqueOrdenado_(hDe, filaEnc, quedan);
       meses.push(mes);
+      pasan.forEach(function (p) { movidos[p.id] = true; });
     });
+    // "IDs app" guarda la pestaña de cada gasto de la caja: con la vieja, al
+    // volver a guardar esa caja se repetiría la fila (10/12/2026).
+    if (!probar && Object.keys(movidos).length) {
+      var hIds = getOrCrearHojaIdsAlbaranes_(ss), nIds = hIds.getLastRow();
+      if (nIds > 1) {
+        var vIds = hIds.getRange(2, 1, nIds - 1, 3).getValues(), cambiadas = 0;
+        vIds.forEach(function (r) { if (movidos[String(r[0])] && r[2] !== hA.getName()) { r[2] = hA.getName(); cambiadas++; } });
+        if (cambiadas) { hIds.getRange(2, 3, nIds - 1, 1).setNumberFormat('@').setValues(vIds.map(function (r) { return [r[2]]; })); hechos.push('IDs app: ' + cambiadas + ' con la pestaña nueva'); }
+      }
+    }
   } finally {
     lock.releaseLock();
   }

@@ -1113,8 +1113,18 @@ function doGet(e) {
     return ContentService.createTextOutput(JSON.stringify(resDoc)).setMimeType(ContentService.MimeType.JSON);
   }
   // ?pendientes=1: rehace la pestaña PENDIENTES de ALBARANES (Pendientes.gs).
+  // (10/12/2026) Solo la pestaña; con &banco=1 también lo del banco antes (tarda más).
   if (esClaude && parametros.pendientes) {
-    return ContentService.createTextOutput(JSON.stringify(actualizarPendientes())).setMimeType(ContentService.MimeType.JSON);
+    if (parametros.banco === '1') { try { trabajosBancoPendientes_(); } catch (e) {} }
+    return ContentService.createTextOutput(JSON.stringify(escribirPendientesSolo_())).setMimeType(ContentService.MimeType.JSON);
+  }
+  // ?albaranesASubcarpeta=AAAA-MM: fotos de albaranes de los de factura del mes a <proveedor>/Albaranes (Bandejas.gs).
+  if (esClaude && parametros.albaranesASubcarpeta) {
+    return ContentService.createTextOutput(JSON.stringify(albaranesASubcarpetaMes_(String(parametros.albaranesASubcarpeta)))).setMimeType(ContentService.MimeType.JSON);
+  }
+  // ?renombrarCarpetasProveedor=Viejo&a=Nuevo&anio=AAAA: carpetas de Drive de un proveedor que cambió de nombre (Bandejas.gs).
+  if (esClaude && parametros.renombrarCarpetasProveedor) {
+    return ContentService.createTextOutput(JSON.stringify(renombrarCarpetasProveedor_(String(parametros.renombrarCarpetasProveedor), String(parametros.a || ''), String(parametros.anio || hoyISO_().slice(0, 4))))).setMimeType(ContentService.MimeType.JSON);
   }
   // ?precios=leer | instalar | archivo&id=ID: precios de las facturas (PreciosLectura.gs).
   if (esClaude && parametros.precios) {

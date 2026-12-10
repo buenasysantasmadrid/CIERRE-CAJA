@@ -470,14 +470,23 @@ function archivosSinPrecios_(mapa) {
       var prov = provs.next(), nombreProv = prov.getName();
       if (/^[📥⚠🗑]/.test(nombreProv) || esFcVyrPrecios_(nombreProv, '')) continue;
       if (typeof SERVICIOS_CONOCIDOS_ !== 'undefined' && esServicioPrecios_(nombreProv)) continue;
-      var fs = prov.getFiles();
-      while (fs.hasNext()) {
-        var f = fs.next();
-        if (!/\.(pdf|jpe?g|png)$/i.test(f.getName())) continue;
-        var ya = mapa[f.getId()];
-        if (ya && (ya.resultado.indexOf('error') !== 0 || ya.intentos >= PRECIOS_MAX_INTENTOS_)) continue;
-        lista.push({ archivo: f, nombre: f.getName() });
+      var carpetas = [prov];
+      // Factura del mes: sus albaranes pasan a <proveedor>/Albaranes cuando
+      // llega la factura (10/12/2026); si alguno no se leyó todavía, se lee ahí.
+      if (INFORME_MES_FACTURA_MENSUAL_.indexOf(normalizarClave_(nombreProv)) > -1) {
+        var subA = prov.getFoldersByName('Albaranes');
+        if (subA.hasNext()) carpetas.push(subA.next());
       }
+      carpetas.forEach(function (c) {
+        var fs = c.getFiles();
+        while (fs.hasNext()) {
+          var f = fs.next();
+          if (!/\.(pdf|jpe?g|png)$/i.test(f.getName())) continue;
+          var ya = mapa[f.getId()];
+          if (ya && (ya.resultado.indexOf('error') !== 0 || ya.intentos >= PRECIOS_MAX_INTENTOS_)) continue;
+          lista.push({ archivo: f, nombre: f.getName() });
+        }
+      });
     }
   });
   lista.sort(function (a, b) { return b.nombre.localeCompare(a.nombre); });
