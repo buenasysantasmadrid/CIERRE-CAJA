@@ -411,6 +411,7 @@ function informeMesXlsx_(anio, mesIndex, carpeta, titulo) {
   copia.getRange('A1:F3').clearDataValidations();
   copia.getRange('D2:E2').clearContent(); // "Actualizar"
   copia.getRange('G1:J3').breakApart().clear(); // "Descargar en Excel" y el botón HASTA AQUÍ
+  copia.getRange('A1').setValue(INFORME_MES_TITULO_); // solo Buenas y Santas, facturas del mes y el mes (10/12/2026)
   // Sin "ALBARANES QUE ESPERAN FACTURA": eso va solo en el email (05/12/2026, Luciana).
   var colA = copia.getRange(1, 1, copia.getLastRow(), 1).getValues();
   for (var i = 0; i < colA.length; i++) {

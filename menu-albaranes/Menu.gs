@@ -21,6 +21,7 @@ function onOpen() {
   ui.createMenu('📒 Buenas y Santas')
     .addSubMenu(fin)
     .addSubMenu(inf)
+    .addItem('Descargar el informe del mes en Excel', 'descargarInformeMes')
     .addSeparator()
     .addItem('Hasta aquí: preparar el paquete de los contables…', 'hastaAquiMenu')
     .addToUi();
@@ -84,3 +85,16 @@ function informeMes10() { pedirMenu_('informeMes', 9); }
 function informeMes11() { pedirMenu_('informeMes', 10); }
 function informeMes12() { pedirMenu_('informeMes', 11); }
 
+
+// El enlace "Descargar en Excel" estaba en la pestaña y salía en el Excel de
+// los contables (10/12/2026, Luciana): ahora está aquí. Baja solo la pestaña
+// INFORME MES con el mes que tenga elegido.
+function descargarInformeMes() {
+  var ss = SpreadsheetApp.getActive(), hoja = ss.getSheetByName('INFORME MES');
+  if (!hoja) { SpreadsheetApp.getUi().alert('No hay pestaña INFORME MES'); return; }
+  var url = 'https://docs.google.com/spreadsheets/d/' + ss.getId() + '/export?format=xlsx&gid=' + hoja.getSheetId();
+  var mes = String(hoja.getRange('B2').getDisplayValue());
+  SpreadsheetApp.getUi().showModalDialog(HtmlService.createHtmlOutput(
+    '<div style="font-family:Arial;font-size:15px;padding:8px">Informe de <b>' + mes + '</b>:<br><br>' +
+    '<a href="' + url + '" target="_blank" style="font-size:17px">⬇️ Descargar en Excel</a></div>').setWidth(320).setHeight(130), 'Informe del mes');
+}

@@ -64,6 +64,6 @@ function quitarControlesEnCeldas_(hoja) {
   hoja.getRange('H1:J3').breakApart().clearDataValidations().clear();
   hoja.getRange('A2').setFontWeight('bold').setHorizontalAlignment('right');
   hoja.setRowHeight(1, 30); hoja.setRowHeight(2, 24); hoja.setRowHeight(3, 21);
-  if (hoja.getName() === INFORME_MES_PESTANA_ && !String(hoja.getRange('A1').getValue()).trim())
-    hoja.getRange('A1').setValue('FACTURAS DEL MES (para los contables)').setFontWeight('bold').setFontSize(13);
+  if (hoja.getName() === INFORME_MES_PESTANA_)
+    hoja.getRange('A1').setValue(INFORME_MES_TITULO_).setFontWeight('bold').setFontSize(13);
 }

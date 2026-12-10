@@ -1369,6 +1369,7 @@ function actualizarPromediosTotalesAlbaranesDesdeMenu() {
 // pone al día (como mucho cada 5 minutos, para no hacer lentos los
 // guardados).
 var INFORME_MES_PESTANA_ = 'INFORME MES';
+var INFORME_MES_TITULO_ = 'BUENAS Y SANTAS · FACTURAS DEL MES';
 // GLOVO sí entra (25/11/2026, Luciana): su factura es la comisión de Glovo, un
 // gasto como un servicio (los pedidos que nos pagan son ingreso, van aparte).
 // 05/12/2026, Luciana: EXTRAS sí entra y FC VYR no.
@@ -1454,13 +1455,11 @@ function asegurarPestanaInformeMes_(ss) {
     hoja = ss.insertSheet(INFORME_MES_PESTANA_, 0);
     var anio = anioDePlanillaAlbaranes_(ss);
     var meses = MESES_MAYUS_.map(function (m) { return m.charAt(0) + m.slice(1).toLowerCase() + ' ' + anio; });
-    hoja.getRange('A1').setValue('FACTURAS DEL MES (para los contables)').setFontWeight('bold').setFontSize(13);
+    hoja.getRange('A1').setValue(INFORME_MES_TITULO_).setFontWeight('bold').setFontSize(13);
     hoja.getRange('A2').setValue('Mes:').setFontWeight('bold');
     var hoy = new Date();
     hoja.getRange('B2').setNumberFormat('@').setValue(meses[hoy.getFullYear() === anio ? hoy.getMonth() : 0]).setFontWeight('bold').setFontSize(12);
-    var url = 'https://docs.google.com/spreadsheets/d/' + ss.getId() + '/export?format=xlsx&gid=' + hoja.getSheetId();
-    hoja.getRange('G2').setFormula(formulaLocal_(hoja, '=HYPERLINK("' + url + '","Descargar en Excel")')).setFontWeight('bold');
-    hoja.getRange('A3').setValue('Para cambiar de mes: menú 📒 Buenas y Santas › Informe del mes. Con "Descargar en Excel" se baja solo esta pestaña.').setFontColor('#666666');
+
     hoja.setColumnWidth(1, 95); hoja.setColumnWidth(2, 260); hoja.setColumnWidth(3, 130);
     hoja.setColumnWidths(4, 3, 115);
     hoja.setFrozenRows(INFORME_MES_PRIMERA_FILA_ - 1);
@@ -1684,10 +1683,12 @@ function generarInformeMes_(ss, hoja) {
     else if (t === 'nunca') r.setFontWeight('bold').setBackground('#e7e6e6');
   });
   var nMes = MESES_MAYUS_[mes].charAt(0) + MESES_MAYUS_[mes].slice(1).toLowerCase();
-  hoja.getRange('A3').setFontColor('#666666').setValue(grupos.length
-    ? nMes + ' ' + anio + ': ' + resumen.reduce(function (s, r) { return s + r[1]; }, 0) + ' facturas de ' + grupos.length + ' proveedores' +
-      (nEsperan ? ' · ' + nEsperan + ' esperan factura (al final)' : '') +
-      ' · actualizado ' + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'dd/MM HH:mm')
+  // 10/12/2026, Luciana: el encabezado (que va al Excel de los contables) lleva
+  // solo Buenas y Santas, "Facturas del mes" y el mes. Lo nuestro (cuántas
+  // facturas, cuándo se actualizó, "Descargar en Excel") ya no sale.
+  hoja.getRange('A1').setValue(INFORME_MES_TITULO_).setFontWeight('bold').setFontSize(13);
+  hoja.getRange('G2').clearContent();
+  hoja.getRange('A3').setFontColor('#666666').setValue(grupos.length ? ''
     : 'No hay facturas en ' + nMes.toLowerCase() + ' ' + anio + ' (revisé ' + revisadas.length + ' pestañas de proveedor' +
       (saltadas.length ? '; no pude leer: ' + saltadas.join(', ') : '') + ').');
 }
