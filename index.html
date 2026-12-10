@@ -427,6 +427,7 @@
   /* Casillas de billetes y monedas (CONTROL y paso 2 del cierre) con el borde
      más marcado: en blanco sobre blanco no se veían (10/12/2026, Luciana). */
   .stepper.conteo input,.monedas-row input{border:2px solid #8C8F96;background:#FBFAF7;}
+  .stepper.conteo input:focus,.monedas-row input:focus{border-color:var(--green);}
   .stepper.conteo input,.monedas-row input{-moz-appearance:textfield;appearance:textfield;}
   /* Sin flechitas arriba/abajo en las casillas de números (05/12/2026, Luciana) */
   input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0;}
