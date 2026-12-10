@@ -69,7 +69,13 @@ function paqueteContables_(periodo, conEmail, soloTexto, hastaAqui) {
   var sigYaMandado = !!props.getProperty('contables_corte_' + Utilities.formatDate(sig, 'Europe/Madrid', 'yyyy-MM'));
   var corte = (hastaAqui && !sigYaMandado) ? new Date() : corteContables_(anio, Number(mm));
   if (soloTexto && !props.getProperty('contables_corte_' + periodo)) corte = new Date();
+  // Barra de progreso en INFORME MES fila 3 (10/12/2026, Luciana: "quiero ir
+  // viendo que está trabajando").
+  var hojaProg = null;
+  if (hastaAqui) { try { hojaProg = SpreadsheetApp.openById(buscarEnIndice_('ALBARANES', anio)).getSheetByName(INFORME_MES_PESTANA_); } catch (eP) {} }
+  progresoPaquete_(hojaProg, 5, 'buscando los PDF del mes…');
   var todosMes = pdfsDelMes_(raiz, anio, mm);
+  progresoPaquete_(hojaProg, 15, 'revisando las facturas (' + todosMes.length + ' PDF)…');
   var archivos = todosMes.filter(function (a) { return a.archivo.getDateCreated() < corte; });
   var tardeMes = todosMes.filter(function (a) { return a.archivo.getDateCreated() >= corte; });
   var facturas = facturasConPdf_(anio, mm, todosMes);
@@ -92,6 +98,7 @@ function paqueteContables_(periodo, conEmail, soloTexto, hastaAqui) {
     });
     archivos = archivos.concat(tardeAnt);
   }
+  progresoPaquete_(hojaProg, 22, 'mirando lo que falta pagar y los albaranes sin factura…');
   var pend = pendientesContables_();
   // Solo lo de ese mes o antes (05/12/2026, Luciana: en el de noviembre salían
   // facturas de diciembre sin pagar).
@@ -139,6 +146,7 @@ function paqueteContables_(periodo, conEmail, soloTexto, hastaAqui) {
     return { ok: true, soloTexto: true, periodo: periodo, facturas: facturas.length, sinPdf: sinPdfT.length, esperan: pend.esperanMes.length, diferencias: difs.length, sinPagar: pend.sinPagar.length,
       datos: { facturas: facturas, sinPdf: sinPdfT, pend: pend, difs: difs } }; // para la pestaña FIN DE MES (FinDeMes.gs)
   }
+  progresoPaquete_(hojaProg, 30, 'haciendo el Excel…');
   var excel;
   try { excel = informeMesXlsx_(anio, Number(mm) - 1, salida, 'Informe ' + nombreMes.toLowerCase() + ' ' + anio); }
   catch (err) {
@@ -149,12 +157,7 @@ function paqueteContables_(periodo, conEmail, soloTexto, hastaAqui) {
     ]);
   }
 
-  if (hastaAqui) {
-    try {
-      SpreadsheetApp.openById(buscarEnIndice_('ALBARANES', anio)).getSheetByName(INFORME_MES_PESTANA_).getRange('A3')
-        .setValue('⏳ Preparando el paquete de ' + nombreMes.toLowerCase() + ': haciendo los ZIP y los emails (2-4 minutos más)…').setFontColor('#b06000');
-    } catch (errA3) {}
-  }
+  progresoPaquete_(hojaProg, 36, 'repartiendo los PDF en los ZIP…');
   // El ZIP (en partes si hace falta). Aquí solo se reparten los archivos: los
   // ZIP se hacen en crearZipParte_. Sin Excel dentro del ZIP: Luciana lo
   // manda aparte (05/12/2026).
@@ -185,7 +188,9 @@ function paqueteContables_(periodo, conEmail, soloTexto, hastaAqui) {
   if (conEmail) {
     mandarEmailContables_(titulo, res, sinPdf, facturas, partes.length, excel.archivo, pend);
     var est = { titulo: titulo, salidaId: salida.getId(), excelId: excel.archivo.getId(), partes: partes, i: 0,
-      albaranesId: buscarEnIndice_('ALBARANES', anio), mesTxt: nombreMes.toLowerCase(), hastaAqui: res.hastaAqui };
+      albaranesId: buscarEnIndice_('ALBARANES', anio), mesTxt: nombreMes.toLowerCase(), hastaAqui: res.hastaAqui,
+      total: archivos.length, hechos: 0 };
+    progresoPaquete_(hojaProg, 40, 'ya te llegó el email "solo para ti". En un momento empiezan los ZIP (' + partes.length + ')…');
     CacheService.getScriptCache().put(CONTABLES_SEGUIR_, JSON.stringify(est), 21600);
     pedirSeguirPaquete_();
     res.emailsEnCamino = partes.length;
@@ -421,8 +426,12 @@ function asuntoZipContables_(titulo, i, n) {
 function nombreZipParte_(titulo, i, n) {
   return titulo + (n > 1 ? ' (parte ' + (i + 1) + ' de ' + n + ')' : '') + '.zip';
 }
-function crearZipParte_(parte, i, n, titulo, salida) {
-  var blobs = parte.map(function (a) { var f = DriveApp.getFileById(a.id); return f.getBlob().setName(sinCaracteresRaros_(a.carpeta) + '/' + f.getName()); });
+function crearZipParte_(parte, i, n, titulo, salida, alAvanzar) {
+  var blobs = parte.map(function (a, k) {
+    var f = DriveApp.getFileById(a.id);
+    if (alAvanzar && k % 8 === 0) alAvanzar(k);
+    return f.getBlob().setName(sinCaracteresRaros_(a.carpeta) + '/' + f.getName());
+  });
   return salida.createFile(Utilities.zip(blobs, nombreZipParte_(titulo, i, n)));
 }
 
@@ -450,6 +459,15 @@ function mandarEmailZipContables_(titulo, z, excel, i, n) {
 // Los ZIP del paquete y sus emails, de a poco (cada ejecución, como mucho 3,5
 // minutos; si queda algo, sigue en otra). En INFORME MES fila 3 se ve cómo va.
 var CONTABLES_SEGUIR_ = 'contables_seguir';
+function progresoPaquete_(hoja, pct, texto) {
+  if (!hoja) return;
+  try {
+    pct = Math.max(0, Math.min(100, Math.round(pct)));
+    var llenos = Math.round(pct / 5);
+    hoja.getRange('A3').setValue('⏳ ' + '█'.repeat(llenos) + '░'.repeat(20 - llenos) + ' ' + pct + '% · ' + texto).setFontColor('#b06000');
+    SpreadsheetApp.flush();
+  } catch (e) {}
+}
 function pedirSeguirPaquete_() {
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'seguirPaqueteContables') ScriptApp.deleteTrigger(t); });
   ScriptApp.newTrigger('seguirPaqueteContables').timeBased().after(1000).create();
@@ -466,9 +484,13 @@ function seguirPaqueteContables() {
   try {
     var salida = DriveApp.getFolderById(est.salidaId);
     while (est.i < n && Date.now() - t0 < 3.5 * 60 * 1000) {
-      estado('#b06000', '⏳ Paquete de ' + est.mesTxt + ': mandando el email ' + (est.i + 1) + ' de ' + n + '…');
-      var z = crearZipParte_(est.partes[est.i], est.i, n, est.titulo, salida);
-      mandarEmailZipContables_(est.titulo, z, est.i === 0 ? DriveApp.getFileById(est.excelId) : null, est.i, n);
+      var total = est.total || 1, base = est.hechos || 0, iz = est.i;
+      var z = crearZipParte_(est.partes[iz], iz, n, est.titulo, salida, function (k) {
+        progresoPaquete_(hoja, 40 + Math.round(55 * (base + k) / total), 'haciendo el ZIP ' + (iz + 1) + ' de ' + n + ' (' + (base + k) + ' de ' + total + ' PDF)…');
+      });
+      est.hechos = base + est.partes[iz].length;
+      progresoPaquete_(hoja, 40 + Math.round(55 * est.hechos / total), 'mandando el email ' + (iz + 1) + ' de ' + n + '…');
+      mandarEmailZipContables_(est.titulo, z, iz === 0 ? DriveApp.getFileById(est.excelId) : null, iz, n);
       est.i++;
       cache.put(CONTABLES_SEGUIR_, JSON.stringify(est), 21600);
     }

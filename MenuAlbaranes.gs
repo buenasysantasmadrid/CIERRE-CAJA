@@ -21,7 +21,7 @@ function pedirMenuAlbaranes_(accion, periodo) {
   var hoja = accion === 'finDeMes' ? asegurarPestanaFinDeMes_(ss) : asegurarPestanaInformeMes_(ss);
   hoja.getRange('B2').clearDataValidations().setValue(nombre);
   hoja.getRange('A3').setValue(accion === 'hastaAqui'
-    ? '⏳ Preparando el paquete de los contables de ' + nombre.toLowerCase() + ' (4-6 minutos). Cuando esté, aquí pondrá ✅ y te llegarán los emails.'
+    ? '⏳ ░░░░░░░░░░░░░░░░░░░░ 0% · empezando el paquete de ' + nombre.toLowerCase() + ' (unos 6-8 minutos; aquí verás cómo avanza)…'
     : 'Preparando ' + nombre.toLowerCase() + '… (1-2 minutos)').setFontColor('#b06000');
   PropertiesService.getScriptProperties().setProperty('menu_albaranes_pedido', JSON.stringify({ accion: accion, periodo: periodo, id: id }));
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'hacerMenuAlbaranes') ScriptApp.deleteTrigger(t); });
@@ -51,7 +51,7 @@ function hacerMenuAlbaranes() {
     if (!res.ok) throw new Error(res.error);
     // El INFORME MES ya se rehízo dentro del paquete; los ZIP y sus emails
     // siguen aparte (seguirPaqueteContables, Contables.gs), que pone el ✅.
-    estadoHastaAqui_(hoja, 'naranja', '⏳ Paquete de ' + mesTxt + ': ya te llegó el email "solo para ti"; ahora se hacen los ZIP y sus emails (' + (res.emailsEnCamino || 1) + ')…');
+    // La barra de progreso la sigue poniendo seguirPaqueteContables.
   } catch (err) {
     estadoHastaAqui_(hoja, 'error', 'No se pudo enviar ' + mesTxt + ': ' + (err && err.message || err));
   }
