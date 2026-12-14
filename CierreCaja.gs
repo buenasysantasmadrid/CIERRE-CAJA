@@ -1003,6 +1003,11 @@ function doGet(e) {
     return respuestaJSON_(prepararHorario_(parametros.prepararHorario, String(parametros.anterior), String(parametros.quedan || '').split(','), String(parametros.sala || '').split(',')));
   }
   if (esClaude && parametros.totalesHorario) return respuestaJSON_(totalesHorarioLimpios_(String(parametros.totalesHorario)));
+  // ?crearCierreMes=AAAA-MM: crea ya la planilla de Cierre de Caja de ese mes (desde su plantilla).
+  if (esClaude && parametros.crearCierreMes && /^\d{4}-\d{2}$/.test(String(parametros.crearCierreMes))) {
+    var idMes = obtenerOCrearPlanilla_('CIERRE_CAJA', String(parametros.crearCierreMes));
+    return respuestaJSON_({ ok: true, id: idMes, nombre: DriveApp.getFileById(idMes).getName() });
+  }
   // ?carpetaAnio=AAAA: lo de ese año a bys lfisbein › AAAA (PrepararAnio.gs).
   if (esClaude && parametros.carpetaAnio) {
     return ContentService.createTextOutput(JSON.stringify(ordenarCarpetaAnio_(parametros.carpetaAnio))).setMimeType(ContentService.MimeType.JSON);

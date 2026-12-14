@@ -9,7 +9,7 @@
 // Claude: GET ?prepararAnio=AAAA&tipo=ALBARANES|GLOVO|COMPARATIVA_CARNE
 // (uno por llamada: ALBARANES tarda 2-4 minutos).
 // ============================================================================
-var TIPOS_ANUALES_COPIA_ = ['ALBARANES', 'GLOVO', 'COMPARATIVA_CARNE', 'CONTABILIDAD'];
+var TIPOS_ANUALES_COPIA_ = ['ALBARANES', 'GLOVO', 'COMPARATIVA_CARNE', 'CONTABILIDAD', 'STOCK_PRODUCCION'];
 
 function prepararArchivoAnual_(tipo, anio, revaciar) {
   anio = Number(anio);
@@ -17,7 +17,7 @@ function prepararArchivoAnual_(tipo, anio, revaciar) {
   // Volver a vaciar uno ya creado: solo antes de que empiece ese año (aún sin datos).
   if (ya && revaciar && anio > new Date().getFullYear()) {
     var ssR = SpreadsheetApp.openById(ya);
-    var h = tipo === 'ALBARANES' ? vaciarAlbaranes_(ssR) : tipo === 'GLOVO' ? vaciarGlovo_(ssR, anio) : tipo === 'CONTABILIDAD' ? vaciarContabilidad_(ssR) : vaciarComparativa_(ssR);
+    var h = tipo === 'ALBARANES' ? vaciarAlbaranes_(ssR) : tipo === 'GLOVO' ? vaciarGlovo_(ssR, anio) : tipo === 'CONTABILIDAD' ? vaciarContabilidad_(ssR) : tipo === 'STOCK_PRODUCCION' ? vaciarStock_(ssR) : vaciarComparativa_(ssR);
     return { ok: true, tipo: tipo, anio: anio, id: ya, revaciado: h };
   }
   if (ya) return { ok: true, tipo: tipo, anio: anio, id: ya, yaEstaba: true };
@@ -45,6 +45,7 @@ function prepararArchivoAnual_(tipo, anio, revaciar) {
     else if (tipo === 'GLOVO') hecho = vaciarGlovo_(ss, anio);
     else if (tipo === 'COMPARATIVA_CARNE') hecho = vaciarComparativa_(ss);
     else if (tipo === 'CONTABILIDAD') hecho = vaciarContabilidad_(ss);
+    else if (tipo === 'STOCK_PRODUCCION') hecho = vaciarStock_(ss);
     SpreadsheetApp.flush();
     try { compartirConBuenas_(id); } catch (e) { Logger.log('Compartir ' + nombre + ': ' + e); }
     aCarpetaDelAnio_(id, anio);
@@ -374,4 +375,26 @@ function totalesHorarioLimpios_(id) {
     }
   });
   return { ok: true, arreglados: hechos };
+}
+
+// Stock producción: en cada mes, las cantidades de cada día (B:AF) de las
+// filas de producto; quedan los productos, los títulos y las fórmulas.
+function vaciarStock_(ss) {
+  var r = [];
+  ss.getSheets().forEach(function (hoja) {
+    var n = hoja.getName(), ultima = Math.min(hoja.getLastRow(), 120);
+    var esMes = MESES_MAYUS_.indexOf(normalizarClave_(n)) > -1 || /^COPIA DE /.test(normalizarClave_(n));
+    if (!esMes || ultima < 3) { r.push(n + ': sin tocar'); return; }
+    var ancho = Math.min(hoja.getMaxColumns(), 32);
+    var rango = hoja.getRange(1, 1, ultima, ancho), v = rango.getValues(), fo = rango.getFormulas();
+    var borrar = [];
+    for (var i = 0; i < v.length; i++) {
+      var a = normalizarClave_(v[i][0]);
+      if (!a || a === 'EMPANADAS' || a === 'QUICHES' || a === 'QUICHE') continue;
+      for (var c = 1; c < ancho; c++) if (v[i][c] !== '' && !fo[i][c]) borrar.push(hoja.getRange(i + 1, c + 1).getA1Notation());
+    }
+    if (borrar.length) hoja.getRangeList(borrar).clearContent();
+    r.push(n + ': ' + borrar.length + ' celdas vaciadas');
+  });
+  return r;
 }
