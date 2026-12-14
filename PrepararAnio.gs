@@ -266,3 +266,112 @@ function ordenarCarpetaAnio_(anio) {
   });
   return { ok: true, carpeta: carpeta.getUrl(), movidos: movidos, yaEstaban: ya };
 }
+
+// ============================================================================
+// HORARIO del año nuevo (14/12/2026, Luciana: sin Ramiro ni Jessica).
+// Copia el HORARIO del año anterior (con su script) en bys lfisbein › AAAA:
+// ENERO sale de la forma de DICIEMBRE con las semanas del año nuevo y sin
+// horas; los demás meses se borran (se hacen cada mes, como siempre).
+// PERSONAL: los que siguen, con su contrato actual desde el primer lunes;
+// saldo inicial vacío = el script de HORARIO lo calcula del año anterior.
+// Claude: GET ?prepararHorario=AAAA&quedan=Julio,Shenay,…&anterior=ID
+// ============================================================================
+function prepararHorario_(anio, idAnterior, quedan, enSala) {
+  anio = Number(anio);
+  var anterior = DriveApp.getFileById(idAnterior);
+  var nombre = anterior.getName().replace(String(anio - 1), String(anio));
+  if (nombre === anterior.getName()) throw new Error('El nombre del HORARIO anterior no lleva el año.');
+  var carpeta = carpetaDelAnio_(anio);
+  var ya = carpeta.getFilesByName(nombre);
+  if (ya.hasNext()) return { ok: true, yaEstaba: true, url: ya.next().getUrl() };
+  var copia = anterior.makeCopy(nombre, carpeta);
+  var ss = SpreadsheetApp.openById(copia.getId());
+  var r = [];
+  // 1) ENERO desde DICIEMBRE
+  var dic = ss.getSheetByName('DICIEMBRE');
+  if (!dic) throw new Error('HORARIO: falta DICIEMBRE para hacer enero.');
+  var viejoEne = ss.getSheetByName('ENERO');
+  var ene = dic.copyTo(ss);
+  if (viejoEne) ss.deleteSheet(viejoEne);
+  ene.setName('ENERO');
+  ss.setActiveSheet(ene); ss.moveActiveSheet(dic.getIndex());
+  ene.getRange('A1').setValue('ENERO');
+  var ultima = ene.getLastRow();
+  if (ultima > 250) ene.getRange(251, 1, ultima - 250, ene.getMaxColumns()).clearContent().clearNote();
+  var v = ene.getRange(1, 1, 250, 9).getValues(), fo = ene.getRange(1, 1, 250, 9).getFormulas();
+  var inicios = [];
+  for (var i = 0; i < 250; i++) if (String(v[i][1]).trim() === 'Lunes') inicios.push(i + 1);
+  var lunes = new Date(anio, 0, 1, 12);
+  while (lunes.getDay() !== 1) lunes.setDate(lunes.getDate() + 1); // primer lunes del año
+  var bor = [];
+  inicios.forEach(function (s, k) {
+    var e = k + 1 < inicios.length ? inicios[k + 1] - 1 : 250;
+    var lun = new Date(lunes.getTime()); lun.setDate(lunes.getDate() + 7 * k);
+    if (lun.getMonth() !== 0) { // semana que ya no es de enero: fuera entera
+      ene.getRange(s, 1, e - s + 1, 9).clearContent().clearNote();
+      return;
+    }
+    var dias = [];
+    for (var d = 0; d < 7; d++) { var x = new Date(lun.getTime()); x.setDate(lun.getDate() + d); dias.push(x.getDate()); }
+    ene.getRange(s + 1, 2, 1, 7).setValues([dias]);
+    for (var f = s + 2; f <= e; f++) {
+      var nom = String(v[f - 1][0]).trim();
+      if (nom && quedan.indexOf(nom) === -1 && enSala.indexOf(nom) === -1 && !fo[f - 1][0]) bor.push('A' + f);
+      for (var c = 1; c < 9; c++) if (v[f - 1][c] !== '' && !fo[f - 1][c]) bor.push(ene.getRange(f, c + 1).getA1Notation());
+    }
+  });
+  if (bor.length) ene.getRangeList(bor).clearContent();
+  r.push('ENERO: ' + inicios.filter(function (s, k) { var l = new Date(lunes.getTime()); l.setDate(lunes.getDate() + 7 * k); return l.getMonth() === 0; }).length + ' semanas, sin horas');
+  // 2) Fuera los demás meses y lo que es solo del año anterior
+  ['FEBRERO', 'MARZO', 'ABRIL', 'MAYO', 'JUNIO', 'JULIO', 'AGOSTO', 'SEPTIEMBRE', 'OCTUBRE', 'NOVIEMBRE', 'DICIEMBRE', 'PRUEBA'].forEach(function (n) {
+    var h = ss.getSheetByName(n); if (h) ss.deleteSheet(h);
+  });
+  ss.getSheets().forEach(function (h) {
+    var n = h.getName();
+    if (n.indexOf('👤 ') !== 0) return;
+    if (quedan.indexOf(n.slice(3)) === -1) { ss.deleteSheet(h); r.push(n + ': borrada'); }
+    else h.clear(); // se repinta sola con 2027
+  });
+  // 3) PERSONAL
+  var ps = ss.getSheetByName('PERSONAL');
+  var pv = ps.getRange(6, 1, 22, 4).getValues();
+  var contratos = [];
+  var primerLunes = new Date(lunes.getTime());
+  quedan.forEach(function (n) {
+    var fila = pv.filter(function (x) { return String(x[0]).trim() === n; })[0];
+    contratos.push([n, primerLunes, fila ? Number(fila[3]) || 0 : 0, 'Contrato al empezar ' + anio]);
+  });
+  ps.getRange(6, 1, 22, 3).clearContent();
+  ps.getRange(6, 5, 22, 1).clearContent();
+  ps.getRange(6, 1, quedan.length, 1).setValues(quedan.map(function (n) { return [n]; }));
+  var telefonos = {};
+  pv.forEach(function (x) { telefonos[String(x[0]).trim()] = x[1]; });
+  ps.getRange(6, 2, quedan.length, 1).setValues(quedan.map(function (n) { return [telefonos[n] || '']; }));
+  ps.getRange(5, 3).setValue('Saldo inicial ' + (anio - 1) + ' (h) · vacío = se calcula solo');
+  ps.getRange(6, 7, Math.max(ps.getLastRow() - 5, 1), 4).clearContent();
+  ps.getRange(6, 7, contratos.length, 4).setValues(contratos);
+  r.push('PERSONAL: ' + contratos.map(function (c) { return c[0] + ' ' + c[2] + ' h/sem'; }).join(', '));
+  // 4) AJUSTES y DESCUENTOS vacíos
+  ['AJUSTES', 'DESCUENTOS'].forEach(function (n) {
+    var h = ss.getSheetByName(n);
+    if (h && h.getLastRow() > 1) h.getRange(2, 1, h.getLastRow() - 1, 5).clearContent();
+  });
+  try { compartirConBuenas_(copia.getId()); } catch (e) {}
+  return { ok: true, id: copia.getId(), url: ss.getUrl(), nombre: nombre, hecho: r };
+}
+
+// Totales semanales de ENERO del HORARIO nuevo: sin sumas a mano heredadas
+// (+1, +2,5…) ni #REF!: =SUM(Bn:Hn).
+function totalesHorarioLimpios_(id) {
+  var h = SpreadsheetApp.openById(id).getSheetByName('ENERO'), hechos = [];
+  var fo = h.getRange(1, 9, 250, 1).getFormulas();
+  fo.forEach(function (x, i) {
+    var f = String(x[0]), n = i + 1;
+    var base = '=SUM(B' + n + ':H' + n + ')', resto = f.indexOf(base) === 0 ? f.slice(base.length).replace(/\s/g, '') : null;
+    if (/^=SUM\(#REF!\)$/i.test(f) || (resto && /^[+-][0-9.,]+$/.test(resto))) {
+      h.getRange(n, 9).setFormula('=SUM(B' + n + ':H' + n + ')');
+      hechos.push('I' + n + ': ' + f);
+    }
+  });
+  return { ok: true, arreglados: hechos };
+}

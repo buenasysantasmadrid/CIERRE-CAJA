@@ -998,6 +998,11 @@ function doGet(e) {
   if (esClaude && parametros.anadirTpv1Banco) {
     return ContentService.createTextOutput(JSON.stringify(anadirTpv1BancoContabilidad_(String(parametros.anadirTpv1Banco), !!parametros.probar))).setMimeType(ContentService.MimeType.JSON);
   }
+  // ?prepararHorario=AAAA&anterior=ID&quedan=A,B&sala=C,D (PrepararAnio.gs).
+  if (esClaude && parametros.prepararHorario) {
+    return respuestaJSON_(prepararHorario_(parametros.prepararHorario, String(parametros.anterior), String(parametros.quedan || '').split(','), String(parametros.sala || '').split(',')));
+  }
+  if (esClaude && parametros.totalesHorario) return respuestaJSON_(totalesHorarioLimpios_(String(parametros.totalesHorario)));
   // ?carpetaAnio=AAAA: lo de ese año a bys lfisbein › AAAA (PrepararAnio.gs).
   if (esClaude && parametros.carpetaAnio) {
     return ContentService.createTextOutput(JSON.stringify(ordenarCarpetaAnio_(parametros.carpetaAnio))).setMimeType(ContentService.MimeType.JSON);
