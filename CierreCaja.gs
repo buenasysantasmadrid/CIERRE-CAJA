@@ -1008,6 +1008,7 @@ function doGet(e) {
     var idMes = obtenerOCrearPlanilla_('CIERRE_CAJA', String(parametros.crearCierreMes));
     return respuestaJSON_({ ok: true, id: idMes, nombre: DriveApp.getFileById(idMes).getName() });
   }
+  if (esClaude && parametros.archivosSinAnio) return respuestaJSON_(archivosSinAnio_());
   // ?carpetaAnio=AAAA: lo de ese año a bys lfisbein › AAAA (PrepararAnio.gs).
   if (esClaude && parametros.carpetaAnio) {
     return ContentService.createTextOutput(JSON.stringify(ordenarCarpetaAnio_(parametros.carpetaAnio))).setMimeType(ContentService.MimeType.JSON);

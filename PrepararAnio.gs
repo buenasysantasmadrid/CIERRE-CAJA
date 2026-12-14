@@ -398,3 +398,19 @@ function vaciarStock_(ss) {
   });
   return r;
 }
+
+// Cambio de tinta y Arreglos no van por año (14/12/2026, Luciana): en
+// "Archivos" del Índice, Periodo = TODOS y el nombre sin el año.
+function archivosSinAnio_() {
+  var h = hojaIndice_('Archivos'), v = h.getDataRange().getValues(), hechos = [];
+  for (var i = 1; i < v.length; i++) {
+    var t = tipoDeArchivos_(v[i][0]);
+    if (t !== 'CAMBIO_TINTA' && t !== 'ARREGLO_ELECTRODOMESTICOS') continue;
+    h.getRange(i + 1, 2).setNumberFormat('@').setValue('TODOS');
+    h.getRange(i + 1, 4).setValue(String(v[i][3]).replace(/\s*20\d\d\s*/g, ' ').trim());
+    hechos.push(t);
+  }
+  archivosValoresCache_ = null;
+  try { CacheService.getScriptCache().removeAll(['indice_CAMBIO_TINTA_2026', 'indice_ARREGLO_ELECTRODOMESTICOS_2026']); } catch (e) {}
+  return { ok: true, cambiados: hechos };
+}

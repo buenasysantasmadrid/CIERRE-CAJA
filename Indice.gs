@@ -131,6 +131,8 @@ function coincidePeriodo_(valorCelda, periodo) {
     var comoAnio = Utilities.formatDate(valorCelda, Session.getScriptTimeZone(), 'yyyy');
     return periodo === comoMes || periodo === comoAnio;
   }
+  // "TODOS": archivo que no va por año (Cambio, Cambio de tinta, Arreglos): vale para cualquiera.
+  if (normalizarTexto_(valorCelda).toUpperCase() === 'TODOS') return true;
   return normalizarTexto_(valorCelda) === periodo;
 }
 
