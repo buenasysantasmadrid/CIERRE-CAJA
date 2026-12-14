@@ -244,6 +244,11 @@ function configTipo_(tipo) {
 function obtenerOCrearPlanilla_(tipo, periodo) {
   var idExistente = buscarEnIndice_(tipo, periodo);
   if (idExistente) return idExistente;
+  // Albaranes, Glovo y Comparativa: copia VACÍA del año anterior
+  // (PrepararAnio.gs), nunca la plantilla con los datos de otro año.
+  if (TIPOS_ANUALES_COPIA_.indexOf(tipo) > -1 && /^\d{4}$/.test(String(periodo))) {
+    return prepararArchivoAnual_(tipo, Number(periodo)).id;
+  }
 
   var cfg = configTipo_(tipo);
   if (!cfg.plantillaId) {

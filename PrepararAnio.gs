@@ -1,0 +1,220 @@
+// ============================================================================
+// Año nuevo (14/12/2026, Luciana: dejar 2027 listo antes de sus vacaciones).
+// ALBARANES, GLOVO y COMPARATIVA_CARNE de un año se crean copiando el archivo
+// del año anterior (con sus pestañas, fórmulas, formatos y, en ALBARANES, el
+// script del menú 📒) y VACIÁNDOLO: no se copia ni un dato del año anterior.
+// Se guarda en la misma carpeta, se comparte con buenasysantasmadrid y se
+// apunta en "Archivos" del Índice. obtenerOCrearPlanilla_ lo usa solo, así
+// que 2028 también se hace solo si nadie lo prepara antes.
+// Claude: GET ?prepararAnio=AAAA&tipo=ALBARANES|GLOVO|COMPARATIVA_CARNE
+// (uno por llamada: ALBARANES tarda 2-4 minutos).
+// ============================================================================
+var TIPOS_ANUALES_COPIA_ = ['ALBARANES', 'GLOVO', 'COMPARATIVA_CARNE', 'CONTABILIDAD'];
+
+function prepararArchivoAnual_(tipo, anio, revaciar) {
+  anio = Number(anio);
+  var ya = buscarEnIndice_(tipo, String(anio));
+  // Volver a vaciar uno ya creado: solo antes de que empiece ese año (aún sin datos).
+  if (ya && revaciar && anio > new Date().getFullYear()) {
+    var ssR = SpreadsheetApp.openById(ya);
+    var h = tipo === 'ALBARANES' ? vaciarAlbaranes_(ssR) : tipo === 'GLOVO' ? vaciarGlovo_(ssR, anio) : tipo === 'CONTABILIDAD' ? vaciarContabilidad_(ssR) : vaciarComparativa_(ssR);
+    return { ok: true, tipo: tipo, anio: anio, id: ya, revaciado: h };
+  }
+  if (ya) return { ok: true, tipo: tipo, anio: anio, id: ya, yaEstaba: true };
+  var lock = LockService.getScriptLock();
+  lock.waitLock(60000);
+  try {
+    archivosValoresCache_ = null;
+    try { CacheService.getScriptCache().remove('indice_' + tipo + '_' + anio); } catch (e) {}
+    ya = buscarEnIndice_(tipo, String(anio));
+    if (ya) return { ok: true, tipo: tipo, anio: anio, id: ya, yaEstaba: true };
+    var idAnterior = buscarEnIndice_(tipo, String(anio - 1));
+    if (!idAnterior) throw new Error('No hay ' + tipo + ' ' + (anio - 1) + ' en el Índice para copiarlo.');
+    var anterior = DriveApp.getFileById(idAnterior);
+    var nombre = anterior.getName().indexOf(String(anio - 1)) > -1
+      ? anterior.getName().replace(String(anio - 1), String(anio))
+      : anterior.getName() + ' ' + anio;
+    var padres = anterior.getParents();
+    var copia;
+    try { copia = padres.hasNext() ? anterior.makeCopy(nombre, padres.next()) : anterior.makeCopy(nombre); }
+    catch (e) { copia = anterior.makeCopy(nombre); } // sin permiso en esa carpeta: a Mi unidad
+    var id = copia.getId();
+    var ss = SpreadsheetApp.openById(id);
+    var hecho;
+    if (tipo === 'ALBARANES') hecho = vaciarAlbaranes_(ss);
+    else if (tipo === 'GLOVO') hecho = vaciarGlovo_(ss, anio);
+    else if (tipo === 'COMPARATIVA_CARNE') hecho = vaciarComparativa_(ss);
+    else if (tipo === 'CONTABILIDAD') hecho = vaciarContabilidad_(ss);
+    SpreadsheetApp.flush();
+    try { compartirConBuenas_(id); } catch (e) { Logger.log('Compartir ' + nombre + ': ' + e); }
+    registrarEnIndice_(tipo, String(anio), id, nombre);
+    try { CacheService.getScriptCache().remove('indice_' + tipo + '_' + anio); } catch (e) {}
+    return { ok: true, tipo: tipo, anio: anio, id: id, nombre: nombre, url: ss.getUrl(), vaciado: hecho };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// Quita grupos de filas (meses plegados) y deja todo a la vista.
+function quitarGruposFilas_(hoja) {
+  var max = hoja.getMaxRows();
+  for (var i = 0; i < 3; i++) {
+    try { hoja.getRange(1, 1, max, 1).shiftRowGroupDepth(-1); } catch (e) { break; }
+  }
+  try { hoja.showRows(1, max); } catch (e) {}
+}
+
+function vaciarAlbaranes_(ss) {
+  var r = [];
+  ss.getSheets().forEach(function (hoja) {
+    var n = hoja.getName(), ultima = hoja.getLastRow();
+    quitarGruposFilas_(hoja);
+    if (n === ALBARANES_HOJA_IDS_ || n === FALTA_FACTURA_PESTANA_) {
+      if (ultima > (n === ALBARANES_HOJA_IDS_ ? 1 : 3)) hoja.getRange(n === ALBARANES_HOJA_IDS_ ? 2 : 4, 1, ultima - (n === ALBARANES_HOJA_IDS_ ? 1 : 3), hoja.getMaxColumns()).clearContent().clearNote();
+      r.push(n + ': vacía');
+      return;
+    }
+    if (n === 'PENDIENTES' || n === 'FIN DE MES' || n === 'INFORME MES') {
+      var desde = n === 'PENDIENTES' ? 4 : 3;
+      if (ultima >= desde) hoja.getRange(desde, 1, ultima - desde + 1, hoja.getMaxColumns()).clearContent().clearNote();
+      if (n !== 'PENDIENTES') hoja.getRange('B2').clearContent();
+      r.push(n + ': vacía (se rellena sola)');
+      return;
+    }
+    if (n === 'VERDE REBELDE') { // pestaña vieja escrita a mano: fuera lo que no es fórmula desde la fila 4
+      if (ultima >= 4) {
+        var rv = hoja.getRange(4, 1, ultima - 3, hoja.getMaxColumns()), fv = rv.getFormulas(), vv = rv.getValues();
+        var bor = [];
+        for (var i = 0; i < vv.length; i++) for (var c = 0; c < vv[i].length; c++) if (vv[i][c] !== '' && !fv[i][c]) bor.push(hoja.getRange(i + 4, c + 1).getA1Notation());
+        if (bor.length) hoja.getRangeList(bor).clearContent();
+      }
+      r.push(n + ': vacía');
+      return;
+    }
+    var encs = filasEncabezadoAlbaranes_(hoja);
+    if (!encs.length) { r.push(n + ': sin tocar'); return; }
+    var rangos = encs.map(function (f) { return 'A' + (f + 1) + ':Z' + (f + ALBARANES_FILAS_DATOS_); });
+    var lista = hoja.getRangeList(rangos);
+    lista.clearContent();
+    lista.clearNote();
+    r.push(n + ': ' + encs.length + ' meses vacíos');
+  });
+  ss.getSheets().forEach(function (hoja) {
+    if (filasEncabezadoAlbaranes_(hoja).length) {
+      try { protegerPestanaAlbaranes_(hoja); } catch (e) { Logger.log('Proteger ' + hoja.getName() + ': ' + e); }
+    }
+  });
+  return r;
+}
+
+// Cada mes con la forma nueva (la de NOVIEMBRE 2026): pedidos en B:D desde la
+// fila 5, totales por día en H:M (filas 14-44, 1-15 y 16-fin). TOTAL: 1º =
+// del 1 al 15, 2º = del 16 a fin de mes, BANCO vacío para rellenar.
+function vaciarGlovo_(ss, anio) {
+  var r = [];
+  var modelo = ss.getSheetByName('NOVIEMBRE');
+  if (!modelo) throw new Error('Glovo: no está la pestaña NOVIEMBRE para usar de modelo.');
+  var filas = modelo.getMaxRows(), cols = modelo.getMaxColumns();
+  MESES_MAYUS_.forEach(function (mesNombre, m) {
+    var hoja = ss.getSheetByName(mesNombre);
+    if (!hoja) return;
+    if (hoja.getName() !== 'NOVIEMBRE') {
+      if (hoja.getMaxRows() < filas) hoja.insertRowsAfter(hoja.getMaxRows(), filas - hoja.getMaxRows());
+      if (hoja.getMaxColumns() < cols) hoja.insertColumnsAfter(hoja.getMaxColumns(), cols - hoja.getMaxColumns());
+      hoja.clear();
+      modelo.getRange(1, 1, filas, cols).copyTo(hoja.getRange(1, 1, filas, cols));
+    }
+  });
+  MESES_MAYUS_.forEach(function (mesNombre, m) {
+    var hoja = ss.getSheetByName(mesNombre);
+    if (!hoja) return;
+    hoja.getRange('B1').setValue(mesNombre);
+    hoja.getRange(GLOVO_FILA_DESDE_, 2, GLOVO_FILA_HASTA_ - GLOVO_FILA_DESDE_ + 1, 3).clearContent().clearNote();
+    hoja.getRange(GLOVO_FILA_DESDE_, GLOVO_COL_ID_, GLOVO_FILA_HASTA_ - GLOVO_FILA_DESDE_ + 1, 1).clearContent();
+    hoja.getRange('H8:K12').clearContent().clearNote(); // tabla de problemas
+    var dias = new Date(anio, m + 1, 0).getDate();
+    var fechas = [], filasI = [], filasL = [];
+    for (var d = 1; d <= 31; d++) {
+      if (d > dias) { fechas.push(['']); filasI.push(['']); filasL.push(['']); continue; }
+      var desde = 'DATE(' + anio + ',' + (m + 1) + ',' + d + ')';
+      var rango = '$B$' + GLOVO_FILA_DESDE_ + ':$B$252,">="&' + desde + ',$B$' + GLOVO_FILA_DESDE_ + ':$B$252,"<"&(' + desde + '+1)';
+      fechas.push(['=DATE(' + anio + ',' + (m + 1) + ',' + d + ')']);
+      filasI.push(['=SUMIFS($F$' + GLOVO_FILA_DESDE_ + ':$F$252,' + rango + ')']);
+      filasL.push(['=SUMIFS($D$' + GLOVO_FILA_DESDE_ + ':$D$252,' + rango + ')']);
+    }
+    var f0 = GLOVO_TOTALES_FILA_, f1 = f0 + 30;
+    hoja.getRange('H' + f0 + ':H' + f1).setValues(filasLocales_(hoja, fechas)).setNumberFormat('d-mmm');
+    hoja.getRange('I' + f0 + ':I' + f1).setValues(filasLocales_(hoja, filasI));
+    hoja.getRange('L' + f0 + ':L' + f1).setValues(filasLocales_(hoja, filasL));
+    // Para que arreglarTotalesGlovo_ no lo vuelva a tocar.
+    PropertiesService.getScriptProperties().setProperty('glovo_totales_v3_' + ss.getId() + '_' + (m + 1), '1');
+  });
+  var tot = ss.getSheetByName('TOTAL');
+  if (tot) {
+    MESES_MAYUS_.forEach(function (mesNombre, m) {
+      var f = 4 + m * 5, ref = mesNombre + '!';
+      tot.getRange(f, 2, 5, 8).clearContent();
+      tot.getRange(f, 2).setValue(mesNombre);
+      tot.getRange(f, 3, 5, 1).setValues([['1º'], ['2º'], [''], [''], ['']]);
+      tot.getRange(f, 4, 2, 1).setFormulas([['=' + ref + 'J' + (GLOVO_TOTALES_FILA_ + 14)], ['=' + ref + 'J' + (GLOVO_TOTALES_FILA_ + 30)]]);
+      tot.getRange(f, 5).setFormula('=SUM(D' + f + ':D' + (f + 4) + ')');
+      tot.getRange(f, 7, 2, 1).setFormulas([['=F' + f + '-D' + f], ['=F' + (f + 1) + '-D' + (f + 1)]]);
+      tot.getRange(f, 8, 1, 2).setFormulas([['=' + ref + 'D' + (GLOVO_FILA_HASTA_ + 1), '=' + ref + 'E' + (GLOVO_FILA_HASTA_ + 1)]]);
+    });
+  }
+  r.push('12 meses con la forma nueva, sin pedidos; TOTAL con BANCO vacío');
+  return r;
+}
+
+// Comparativa: los kilos de cada día (filas de producto) y POR CONFIRMAR.
+function vaciarComparativa_(ss) {
+  var r = [];
+  ss.getSheets().forEach(function (hoja) {
+    var n = hoja.getName(), ultima = hoja.getLastRow();
+    if (n === COMP_PESTANA_) {
+      if (ultima > 2) hoja.getRange(3, 1, ultima - 2, hoja.getMaxColumns()).clearContent().clearNote();
+      r.push(n + ': vacía');
+      return;
+    }
+    if (n === 'totales' || n === 'Hoja1' || ultima < 3) { r.push(n + ': sin tocar'); return; }
+    var ancho = Math.min(hoja.getMaxColumns(), 32); // A:AF (días); AG y siguientes son fórmulas
+    var rango = hoja.getRange(1, 1, ultima, ancho);
+    var v = rango.getValues(), fo = rango.getFormulas();
+    var borrar = [];
+    for (var i = 0; i < v.length; i++) {
+      var a = normalizarClave_(v[i][0]);
+      if (!a || a === 'GENERO' || a === 'POLLO') continue;
+      for (var c = 1; c < ancho; c++) {
+        if (v[i][c] !== '' && !fo[i][c]) borrar.push(hoja.getRange(i + 1, c + 1).getA1Notation());
+      }
+    }
+    if (borrar.length) { hoja.getRangeList(borrar).clearContent(); hoja.getRangeList(borrar).clearNote(); }
+    r.push(n + ': ' + borrar.length + ' celdas vaciadas');
+  });
+  return r;
+}
+
+// Contabilidad: queda la MASTER (la de ahora, con TPV 3 y lo del banco); las
+// pestañas de cada mes se crean solas desde ella al guardar el primer día.
+// "años" y "comparativa" pasan a números (sin fórmulas a las pestañas de
+// los meses, que se borran): el año nuevo se añade solo (AniosComparativa.gs).
+function vaciarContabilidad_(ss) {
+  var r = [];
+  ['años', 'comparativa'].forEach(function (n) {
+    var h = ss.getSheetByName(n);
+    if (!h || h.getLastRow() < 1) return;
+    var rango = h.getRange(1, 1, h.getLastRow(), h.getLastColumn());
+    rango.setValues(rango.getValues());
+    r.push(n + ': en números');
+  });
+  ['Registro', 'Movimientos'].forEach(function (n) {
+    var h = ss.getSheetByName(n);
+    if (h && h.getLastRow() > 1) h.getRange(2, 1, h.getLastRow() - 1, h.getMaxColumns()).clearContent();
+  });
+  if (!ss.getSheetByName('MASTER')) throw new Error('Contabilidad: falta la pestaña MASTER.');
+  ss.getSheets().forEach(function (h) {
+    var nm = h.getName();
+    if (MESES_MAYUS_.indexOf(nm) > -1) { ss.deleteSheet(h); r.push(nm + ': borrada (se crea sola)'); }
+  });
+  return r;
+}

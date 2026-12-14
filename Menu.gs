@@ -14,6 +14,10 @@
 // que no se parten por año, como Cambio de tinta).
 function planillaDelMenu_(tipo, fechaISO, nombre) {
   var id = buscarEnIndice_(tipo, periodoAnual_(fechaISO || hoyISO_()));
+  // Año nuevo sin archivo: se crea vacío copiando el del año anterior (PrepararAnio.gs).
+  if (!id && TIPOS_ANUALES_COPIA_.indexOf(tipo) > -1) {
+    try { id = prepararArchivoAnual_(tipo, periodoAnual_(fechaISO || hoyISO_())).id; } catch (e) { Logger.log(tipo + ' año nuevo: ' + e); }
+  }
   if (!id) {
     var todas = planillasDelTipo_(tipo);
     if (todas.length) id = todas[todas.length - 1].id;

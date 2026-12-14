@@ -84,10 +84,16 @@ function actualizarPendientes() {
 }
 function escribirPendientesAhora() {
   borrarActivador_('escribirPendientesAhora');
+  // En enero, después, también el PENDIENTES del año anterior (lo de diciembre).
+  if (new Date().getMonth() === 0) pedirActualizarPendientes_('escribirPendientesAnioAnterior');
   return escribirPendientesSolo_();
 }
-function escribirPendientesSolo_() {
-  var anio = new Date().getFullYear();
+function escribirPendientesAnioAnterior() {
+  borrarActivador_('escribirPendientesAnioAnterior');
+  return escribirPendientesSolo_(new Date().getFullYear() - 1);
+}
+function escribirPendientesSolo_(anioPedido) {
+  var anio = Number(anioPedido) || new Date().getFullYear();
   var id = buscarEnIndice_('ALBARANES', String(anio));
   if (!id) return { ok: false, error: 'No hay ALBARANES ' + anio };
   var ss = SpreadsheetApp.openById(id);

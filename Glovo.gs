@@ -52,6 +52,9 @@ function totalGlovoDelDia_(dia) {
 function sincronizarGlovoDelDia_(fechaISO, tickets) {
   var anio = periodoAnual_(fechaISO);
   var idPlanilla = buscarEnIndice_('GLOVO', anio);
+  if (!idPlanilla && tickets.length) {
+    try { idPlanilla = prepararArchivoAnual_('GLOVO', anio).id; } catch (e) { Logger.log('Glovo año nuevo: ' + e); }
+  }
   if (!idPlanilla) {
     return tickets.length
       ? { ok: false, error: 'No hay planilla de Glovo ' + anio + ' en la pestaña "Archivos" del Índice.' }
