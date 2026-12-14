@@ -278,6 +278,7 @@ function obtenerOCrearPlanilla_(tipo, periodo) {
   // diciembre de 2026).
   try { compartirConBuenas_(id); } catch (errComp) { Logger.log('No se pudo compartir "' + nombre + '": ' + errComp); }
 
+  aCarpetaDelAnio_(id, String(periodo).slice(0, 4)); // bys lfisbein › AAAA
   registrarEnIndice_(tipo, periodo, id, nombre);
   return id;
 }

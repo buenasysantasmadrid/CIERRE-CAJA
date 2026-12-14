@@ -998,6 +998,17 @@ function doGet(e) {
   if (esClaude && parametros.anadirTpv1Banco) {
     return ContentService.createTextOutput(JSON.stringify(anadirTpv1BancoContabilidad_(String(parametros.anadirTpv1Banco), !!parametros.probar))).setMimeType(ContentService.MimeType.JSON);
   }
+  // ?carpetaAnio=AAAA: lo de ese año a bys lfisbein › AAAA (PrepararAnio.gs).
+  if (esClaude && parametros.carpetaAnio) {
+    return ContentService.createTextOutput(JSON.stringify(ordenarCarpetaAnio_(parametros.carpetaAnio))).setMimeType(ContentService.MimeType.JSON);
+  }
+  // ?quitarMenuSuelto=1: a la papelera la planilla "Menú ALBARANES 2027" que clasp creó por error (14/12/2026).
+  if (esClaude && parametros.quitarMenuSuelto) {
+    var suelto = DriveApp.getFileById('1pnYJyVyohChCem2h3yW6ywRzrWEW6-pxGyXt9WxMtUU');
+    if (suelto.getName() !== 'Menú ALBARANES 2027') return respuestaJSON_({ ok: false, error: 'no es la planilla esperada: ' + suelto.getName() });
+    suelto.setTrashed(true);
+    return respuestaJSON_({ ok: true, papelera: suelto.getName() });
+  }
   // ?prepararAnio=AAAA&tipo=ALBARANES|GLOVO|COMPARATIVA_CARNE (PrepararAnio.gs).
   if (esClaude && parametros.prepararAnio) {
     return ContentService.createTextOutput(JSON.stringify(prepararArchivoAnual_(String(parametros.tipo || ''), Number(parametros.prepararAnio), !!parametros.revaciar))).setMimeType(ContentService.MimeType.JSON);

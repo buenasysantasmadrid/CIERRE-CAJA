@@ -47,6 +47,7 @@ function prepararArchivoAnual_(tipo, anio, revaciar) {
     else if (tipo === 'CONTABILIDAD') hecho = vaciarContabilidad_(ss);
     SpreadsheetApp.flush();
     try { compartirConBuenas_(id); } catch (e) { Logger.log('Compartir ' + nombre + ': ' + e); }
+    aCarpetaDelAnio_(id, anio);
     registrarEnIndice_(tipo, String(anio), id, nombre);
     try { CacheService.getScriptCache().remove('indice_' + tipo + '_' + anio); } catch (e) {}
     return { ok: true, tipo: tipo, anio: anio, id: id, nombre: nombre, url: ss.getUrl(), vaciado: hecho };
@@ -217,4 +218,51 @@ function vaciarContabilidad_(ss) {
     if (MESES_MAYUS_.indexOf(nm) > -1) { ss.deleteSheet(h); r.push(nm + ': borrada (se crea sola)'); }
   });
   return r;
+}
+
+// ============================================================================
+// Carpeta del año (14/12/2026, Luciana): todo lo de un año va al Drive de
+// lfisbein, carpeta "bys lfisbein" › "AAAA" (se crea si no está).
+// Claude: GET ?carpetaAnio=AAAA mueve ahí lo de ese año que está en el Índice.
+// ============================================================================
+var CARPETA_BYS_ = 'bys lfisbein';
+
+function carpetaDelAnio_(anio) {
+  var it = DriveApp.getFoldersByName(CARPETA_BYS_), madre = null;
+  while (it.hasNext()) {
+    var f = it.next();
+    if (f.isTrashed()) continue;
+    if (madre) throw new Error('Hay más de una carpeta "' + CARPETA_BYS_ + '".');
+    madre = f;
+  }
+  if (!madre) throw new Error('No encuentro la carpeta "' + CARPETA_BYS_ + '".');
+  var hijas = madre.getFoldersByName(String(anio));
+  while (hijas.hasNext()) { var h = hijas.next(); if (!h.isTrashed()) return h; }
+  return madre.createFolder(String(anio));
+}
+
+// Pone el archivo en la carpeta de su año; si algo falla, se queda donde está.
+function aCarpetaDelAnio_(id, anio) {
+  try {
+    var carpeta = carpetaDelAnio_(anio);
+    var archivo = DriveApp.getFileById(id);
+    var padres = archivo.getParents();
+    while (padres.hasNext()) if (padres.next().getId() === carpeta.getId()) return false;
+    archivo.moveTo(carpeta);
+    return true;
+  } catch (e) {
+    Logger.log('Carpeta del año ' + anio + ': ' + e);
+    return false;
+  }
+}
+
+function ordenarCarpetaAnio_(anio) {
+  anio = String(anio);
+  var carpeta = carpetaDelAnio_(anio), movidos = [], ya = [];
+  valoresArchivos_().slice(1).forEach(function (f) {
+    var periodo = f[1] instanceof Date ? Utilities.formatDate(f[1], 'Europe/Madrid', 'yyyy-MM') : String(f[1] || '');
+    if (periodo.indexOf(anio) !== 0 || !f[2]) return;
+    (aCarpetaDelAnio_(String(f[2]), anio) ? movidos : ya).push(String(f[3] || f[2]));
+  });
+  return { ok: true, carpeta: carpeta.getUrl(), movidos: movidos, yaEstaban: ya };
 }
