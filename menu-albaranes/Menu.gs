@@ -11,7 +11,8 @@ var MESES_MENU_ = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio
 function onOpen() {
   var ui = SpreadsheetApp.getUi();
   var anio = anioMenu_(), hoy = new Date();
-  var hasta = anio < hoy.getFullYear() ? 11 : (anio > hoy.getFullYear() ? -1 : hoy.getMonth());
+  // Año que aún no empezó: enero (un menú vacío Google no lo muestra).
+  var hasta = anio < hoy.getFullYear() ? 11 : (anio > hoy.getFullYear() ? 0 : hoy.getMonth());
   var fin = ui.createMenu('Fin de mes: lo que falta'), inf = ui.createMenu('Informe del mes (contables)');
   for (var m = hasta; m >= 0; m--) {
     var n = ('0' + (m + 1)).slice(-2);
