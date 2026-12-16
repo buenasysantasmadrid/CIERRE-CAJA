@@ -6694,10 +6694,13 @@
         var importe = Math.round(parseFloat(String(x.importe || '').replace(',', '.')) * 100) / 100;
         if(!(importe > 0)) return;
         var hora = String(x.hora || '').trim(), ref = String(x.referencia || '').trim();
-        var clave = ref ? 'R|' + ref + '|' + importe : 'H|' + String(x.fecha || '') + '|' + hora + '|' + importe;
+        // Misma tarjeta (4 últimos números) e importe = la misma operación
+        // (16/12/2026, Luciana: mejor muchas fotos que se pisan que faltar alguna).
+        var tarjeta = String(x.tarjeta || '').replace(/\D/g, '').slice(-4);
+        var clave = tarjeta.length === 4 ? 'T|' + tarjeta + '|' + importe : ref ? 'R|' + ref + '|' + importe : 'H|' + String(x.fecha || '') + '|' + hora + '|' + importe;
         enEsta[clave] = (enEsta[clave] || 0) + 1;
         var ya = ops.filter(function(o){ return o.clave === clave; }).length;
-        if(enEsta[clave] > ya) ops.push({ hora: hora, importe: importe, tipo: x.tipo || 'venta', ref: ref, clave: clave, usar: x.tipo !== 'anulada' });
+        if(enEsta[clave] > ya) ops.push({ hora: hora, importe: importe, tipo: x.tipo || 'venta', ref: tarjeta.length === 4 ? '•••• ' + tarjeta : ref, clave: clave, usar: x.tipo !== 'anulada' });
       });
     }
     ov.querySelector('[data-tpvf="foto"]').addEventListener('click', function(){ file.click(); });

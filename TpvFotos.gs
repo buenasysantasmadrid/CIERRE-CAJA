@@ -20,9 +20,10 @@ var ESQUEMA_TPV_FOTO_ = {
           hora: { type: 'string' },
           importe: { type: 'string' },
           tipo: { type: 'string', enum: ['venta', 'devolucion', 'anulada'] },
-          referencia: { type: 'string' }
+          referencia: { type: 'string' },
+          tarjeta: { type: 'string' }
         },
-        required: ['fecha', 'hora', 'importe', 'tipo', 'referencia'],
+        required: ['fecha', 'hora', 'importe', 'tipo', 'referencia', 'tarjeta'],
         additionalProperties: false
       }
     },
@@ -39,7 +40,7 @@ function leerFotoTpv_(data) {
     '- es_pantalla_tpv: false si la foto no es eso.\n' +
     '- operaciones: TODAS las operaciones que se ven en la foto, de arriba abajo, también las cortadas si se lee el importe. Para cada una:\n' +
     '  fecha (YYYY-MM-DD si se ve, si no vacío), hora (HH:MM o HH:MM:SS tal como sale, si no vacío), importe (en euros, con punto decimal, sin signo, ej. 23.50), ' +
-    'tipo (venta; devolucion si es una devolución o abono; anulada si pone anulada, cancelada, denegada o rechazada) y referencia (número de operación, ticket o autorización si se ve; si no, vacío).\n' +
+    'tipo (venta; devolucion si es una devolución o abono; anulada si pone anulada, cancelada, denegada o rechazada) y referencia (número de operación, ticket o autorización si se ve; si no, vacío) y tarjeta (los 4 últimos números de la tarjeta, solo las 4 cifras, ej. 4821; si no se ven, vacío).\n' +
     '- total_pantalla: si la pantalla enseña un total, ese importe (punto decimal); si no, vacío.\n' +
     'No inventes operaciones: solo lo que se lee.';
   var contenido = [
