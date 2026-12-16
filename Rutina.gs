@@ -15,6 +15,7 @@
 //   GET ?rutina=CLAVE&fecha=AAAA-MM-DD         → una caja
 //   GET ?rutina=CLAVE&mes=AAAA-MM              → todas las cajas del mes
 //   GET ?rutina=CLAVE&salud=1                  → ¿la app puede guardar?
+//   GET ?rutina=CLAVE&anioNuevo=1&desde=AAAA-MM-DD&hasta=AAAA-MM-DD → cambio de año (AnioNuevo.gs)
 //   GET ?rutina=CLAVE&avisar=1&asunto=..&detalle=..[&html=1]  → email a la dueña
 //   GET ?rutina=CLAVE&publicar=SHA&descripcion=..[&nuevos=Archivo1,Archivo2]
 //   GET ?rutina=CLAVE&volverAVersion=N         → la app vuelve a la versión N
@@ -41,6 +42,8 @@ function respuestaRutina_(p) {
       if (isNaN(d.getTime())) throw new Error('marcarRevisado: fecha no válida');
       PropertiesService.getScriptProperties().setProperty('rutina_revisado_hasta', d.toISOString());
       r = { ok: true, revisadoHasta: d.toISOString() };
+    } else if (p.anioNuevo) {
+      r = comprobarAnioNuevo_(String(p.desde || ''), String(p.hasta || ''));
     } else if (p.mes) {
       r = obtenerMesJSON_(String(p.mes));
     } else if (p.fecha) {

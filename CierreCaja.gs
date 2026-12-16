@@ -964,6 +964,10 @@ function doGet(e) {
       .createTextOutput(JSON.stringify(leerRegistroErrores_(parametros.desde)))
       .setMimeType(ContentService.MimeType.JSON);
   }
+  // ?anioNuevo=1&desde=&hasta=: comprobación del cambio de año (AnioNuevo.gs), solo lee.
+  if (esClaude && parametros.anioNuevo) {
+    return ContentService.createTextOutput(JSON.stringify(comprobarAnioNuevo_(String(parametros.desde || ''), String(parametros.hasta || '')))).setMimeType(ContentService.MimeType.JSON);
+  }
   // ?dictarPrueba=texto: probar el micrófono de la pantalla principal (no guarda nada).
   if (esClaude && parametros.dictarPrueba) {
     return ContentService
