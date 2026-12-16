@@ -1439,6 +1439,9 @@
             campo('tpv2', 'TPV 2'+dia) +
             campo('tpv3', 'TPV 3'+dia) +
           '</div>' +
+          '<div class="scan-actions" style="margin-top:10px;">' +
+            '<button type="button" data-tpv-fotos>'+icon('camera')+'<span><b>Fotos del TPV 1</b> · suma los movimientos</span></button>' +
+          '</div>' +
         '</div>' +
 
         '<div class="paso">' +
@@ -6609,7 +6612,150 @@
     }
   });
 
+  // ---------- Fotos de la pantalla del TPV 1 (16/12/2026, Luciana) ----------
+  // El Santander separa los cobros a su manera: se sacan fotos de la lista de
+  // operaciones del datáfono (las pantallas que hagan falta), el Apps Script
+  // lee cada una (TpvFotos.gs) y aquí se juntan sin repetir las que salen en
+  // dos fotos, se suman y el total va a TPV 1.
+  function fotoParaLeer(file, cb){
+    var reader = new FileReader();
+    reader.onload = function(e){
+      var img = new Image();
+      img.onload = function(){
+        var MAX_DIM = 2576, w = img.width, h = img.height;
+        if(w > MAX_DIM || h > MAX_DIM){
+          if(w > h){ h = Math.round(h * (MAX_DIM/w)); w = MAX_DIM; }
+          else{ w = Math.round(w * (MAX_DIM/h)); h = MAX_DIM; }
+        }
+        var canvas = document.createElement('canvas');
+        canvas.width = w; canvas.height = h;
+        canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+        cb(canvas.toDataURL('image/jpeg', 0.88).split(',')[1]);
+      };
+      img.src = e.target.result;
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function abrirFotosTpv1(t){
+    var ops = [];           // [{hora, importe, tipo, ref, clave, usar}]
+    var fotos = 0, leyendo = 0, totalesPantalla = [];
+    var ov = document.createElement('div');
+    ov.className = 'tickets-overlay';
+    ov.innerHTML = '<div class="tickets-panel">' +
+      '<h3>Movimientos del TPV 1</h3>' +
+      '<div class="tickets-sub">Saca fotos de todas las pantallas de operaciones del turno. Si una operación sale en dos fotos, se cuenta una vez.</div>' +
+      '<button type="button" class="btn-foto-grande" data-tpvf="foto">'+icon('camera')+'Sacar foto</button>' +
+      '<input type="file" accept="image/*" capture="environment" style="display:none;" data-tpvf="file">' +
+      '<div class="glovo-estado" data-tpvf="estado"></div>' +
+      '<div class="tickets-lista" data-tpvf="lista"></div>' +
+      '<div class="total-contado"><span>Total</span><span data-tpvf="total">0,00 €</span></div>' +
+      '<div class="tickets-botones">' +
+        '<button type="button" data-tf="no">Cancelar</button>' +
+        '<button type="button" class="btn-primary" data-tpvf="poner" disabled>Poner en TPV 1</button>' +
+      '</div></div>';
+    document.body.appendChild(ov);
+    var file = ov.querySelector('[data-tpvf="file"]');
+    var estado = ov.querySelector('[data-tpvf="estado"]');
+    var lista = ov.querySelector('[data-tpvf="lista"]');
+
+    function total(){
+      return Math.round(ops.reduce(function(s, o){
+        if(!o.usar || o.tipo === 'anulada') return s;
+        return s + (o.tipo === 'devolucion' ? -o.importe : o.importe);
+      }, 0) * 100) / 100;
+    }
+    function pintar(){
+      var orden = ops.slice().sort(function(a, b){ return String(a.hora).localeCompare(String(b.hora)); });
+      lista.innerHTML = orden.map(function(o){
+        var i = ops.indexOf(o);
+        var txt = (o.hora || 'sin hora') + (o.tipo === 'devolucion' ? ' · devolución' : o.tipo === 'anulada' ? ' · anulada' : '') + (o.ref ? ' · ' + escapeHtml(o.ref) : '');
+        return '<label class="tickets-fila"'+(o.tipo === 'anulada' ? ' style="opacity:.5;"' : '')+'><input type="checkbox" data-op="'+i+'"'+(o.usar ? ' checked' : '')+'>' +
+          '<span class="tickets-txt">'+txt+'</span><span class="tickets-imp">'+(o.tipo === 'devolucion' ? '−' : '')+fmt(o.importe)+'</span></label>';
+      }).join('');
+      var tot = total();
+      ov.querySelector('[data-tpvf="total"]').textContent = fmt(tot);
+      var poner = ov.querySelector('[data-tpvf="poner"]');
+      poner.disabled = !ops.length || leyendo > 0;
+      poner.textContent = ops.length ? 'Poner ' + fmt(tot) + ' en TPV 1' : 'Poner en TPV 1';
+      var txt = leyendo ? 'Leyendo ' + (leyendo === 1 ? 'la foto' : leyendo + ' fotos') + '…' : '';
+      if(!leyendo && fotos) txt = fotos + (fotos === 1 ? ' foto leída' : ' fotos leídas') + ', ' + ops.length + (ops.length === 1 ? ' operación' : ' operaciones') + '. Si faltan pantallas, saca otra foto.';
+      // Si la pantalla del TPV enseña un total y no coincide, se avisa.
+      var tp = totalesPantalla.filter(function(x){ return x > 0; });
+      if(!leyendo && tp.length && tp.indexOf(tot) === -1) txt += ' Ojo: la pantalla dice un total de ' + fmt(Math.max.apply(null, tp)) + '.';
+      estado.className = 'glovo-estado';
+      estado.innerHTML = (leyendo ? '<span class="scan-spinner"></span>' : '') + '<span>' + escapeHtml(txt) + '</span>';
+    }
+    // Junta lo leído en una foto: lo que ya estaba (otra foto con la misma
+    // operación) no se repite; dos operaciones iguales en la misma foto sí cuentan.
+    function anadir(leidas){
+      var enEsta = {};
+      leidas.forEach(function(x){
+        var importe = Math.round(parseFloat(String(x.importe || '').replace(',', '.')) * 100) / 100;
+        if(!(importe > 0)) return;
+        var hora = String(x.hora || '').trim(), ref = String(x.referencia || '').trim();
+        var clave = ref ? 'R|' + ref + '|' + importe : 'H|' + String(x.fecha || '') + '|' + hora + '|' + importe;
+        enEsta[clave] = (enEsta[clave] || 0) + 1;
+        var ya = ops.filter(function(o){ return o.clave === clave; }).length;
+        if(enEsta[clave] > ya) ops.push({ hora: hora, importe: importe, tipo: x.tipo || 'venta', ref: ref, clave: clave, usar: x.tipo !== 'anulada' });
+      });
+    }
+    ov.querySelector('[data-tpvf="foto"]').addEventListener('click', function(){ file.click(); });
+    file.addEventListener('change', function(){
+      var f = file.files[0];
+      file.value = '';
+      if(!f || !f.type.startsWith('image/')) return;
+      leyendo++; pintar();
+      fotoParaLeer(f, function(base64){
+        fetch(loadSheetUrl(), {
+          method: 'POST',
+          headers: {'Content-Type':'text/plain;charset=utf-8'},
+          body: JSON.stringify({ accionLeerTpv: true, imageBase64: base64, mediaType: 'image/jpeg' })
+        })
+        .then(function(resp){ return resp.json(); })
+        .then(function(d){
+          if(!d || d.ok === false) throw new Error((d && d.error) || 'error desconocido');
+          if(!d.es_pantalla_tpv || !(d.operaciones || []).length) throw new Error('no veo operaciones del TPV en la foto');
+          anadir(d.operaciones);
+          var tp = parseFloat(String(d.total_pantalla || '').replace(',', '.'));
+          if(tp > 0) totalesPantalla.push(Math.round(tp * 100) / 100);
+          fotos++;
+        })
+        .catch(function(err){ toast('No se pudo leer la foto: ' + (err.message || 'error')); })
+        .finally(function(){ leyendo--; pintar(); });
+      });
+    });
+    lista.addEventListener('change', function(e){
+      var c = e.target.closest('[data-op]');
+      if(!c) return;
+      ops[Number(c.getAttribute('data-op'))].usar = c.checked;
+      pintar();
+    });
+    ov.querySelector('[data-tf="no"]').addEventListener('click', function(){ ov.remove(); });
+    ov.querySelector('[data-tpvf="poner"]').addEventListener('click', function(){
+      var tot = total();
+      function poner(valor){
+        var inp = document.getElementById('tpv1_'+t);
+        inp.value = Math.round(valor * 100) / 100;
+        inp.dispatchEvent(new Event('input', {bubbles:true}));
+        inp.dispatchEvent(new Event('change', {bubbles:true}));
+        ov.remove();
+        toast('TPV 1: ' + fmt(inp.value));
+      }
+      // En Noche el TPV 1 es el del día entero (con Mediodía).
+      var md = num((state.mediodia && state.mediodia.tpv1) || 0);
+      if(t === 'noche' && md > 0){
+        ov.remove(); // la pregunta va debajo de esta ventana
+        preguntar('¿Las fotos son solo de la noche o de todo el día?', 'Solo de la noche (se suma Mediodía, ' + fmt(md) + ')', 'De todo el día',
+          function(){ poner(tot + md); }, function(){ poner(tot); });
+      } else poner(tot);
+    });
+    pintar();
+    file.click();
+  }
+
   function wireTurnoEvents(t){
+    document.getElementById('cierreScreen_'+t).querySelector('[data-tpv-fotos]').addEventListener('click', function(){ abrirFotosTpv1(t); });
     document.getElementById('tpv1_'+t).addEventListener('change', function(){
       if(num(this.value) > 0) avisarTpv1AlEditar();
     });

@@ -116,6 +116,13 @@ function doPost(e) {
         .setMimeType(ContentService.MimeType.JSON);
     }
 
+    // Foto de la pantalla del TPV 1 con sus operaciones (ver TpvFotos.gs).
+    if (data.accionLeerTpv) {
+      return ContentService
+        .createTextOutput(JSON.stringify(leerFotoTpv_(data)))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
+
     // Leer uno o varios tickets de Glovo desde una foto (paso 3 del cierre).
     // Tampoco guarda nada: devuelve nº de pedido e importe de cada uno.
     if (data.accionEscanearGlovo) {

@@ -37,6 +37,32 @@ function agruparIngresosTpv_(dias) {
     if (cuadra(d.c, d.b)) grupos.push({ dias: [d.k], valores: [r2(d.b)], C: d.c, B: d.b, nota: '' });
     else resto.push(d);
   });
+  // 1b) Días seguidos que juntos cuadran EXACTOS (16/12/2026: el Santander no
+  //     cobra comisión y, si el datáfono se cierra pasada la medianoche, lo de
+  //     esa noche lo apunta al día siguiente: vie 04/12 −814 € y sáb 05/12
+  //     +814 €). Primero esos, para no mezclarlos con un día vecino que no cuadra.
+  var reparto = function (parte, C, B) {
+    var valores = [], acum = 0, n = parte.length;
+    parte.forEach(function (x, j) {
+      var v = j === n - 1 ? r2(B - acum) : r2(x.c * B / C);
+      acum = r2(acum + v); valores.push(v);
+    });
+    return valores;
+  };
+  var notaJuntos = function (parte, C, B) {
+    return 'El banco ingresó juntos los días ' + fechas(parte) + ': ' + B.toFixed(2).replace('.', ',') + ' € (caja ' + C.toFixed(2).replace('.', ',') + ' €). Repartido según lo vendido cada día.';
+  };
+  for (var e = 0; e < resto.length; e++) {
+    for (var ne = 2; ne <= 4 && e + ne <= resto.length; ne++) {
+      var pe = resto.slice(e, e + ne);
+      if (diasEntre(pe[0].k, pe[ne - 1].k) > 6) break;
+      var Ce = 0, Be = 0;
+      pe.forEach(function (x) { Ce += x.c; Be += x.b; });
+      if (!(Ce > 0 && Math.abs(Be - Ce) <= 0.05)) continue;
+      grupos.push({ dias: pe.map(function (x) { return x.k; }), valores: reparto(pe, r2(Ce), r2(Be)), C: r2(Ce), B: r2(Be), nota: notaJuntos(pe, Ce, Be) });
+      resto.splice(e, ne); e--; break;
+    }
+  }
   // 2) Los demás: se juntan días seguidos de los que quedan (hasta 4, en 6 días
   //    como mucho) hasta que el ingreso cuadra con lo cobrado.
   var i = 0;
