@@ -381,6 +381,15 @@
   .escaner-trabajando{color:#fff;font-size:.9rem;display:flex;align-items:center;gap:8px;}
   .dictar-texto{width:100%;min-height:78px;resize:vertical;margin-bottom:10px;font:inherit;padding:10px;border:1px solid var(--line);border-radius:10px;box-sizing:border-box;}
   .scan-actions button.escuchando{background:var(--red-soft);border-color:var(--red);color:var(--red);}
+  /* Micrófono de la pantalla principal (16/12/2026): se dicta cualquier cosa y se abre la hoja rellena. */
+  .btn-mic-flotante{position:fixed;right:18px;bottom:22px;z-index:40;width:64px;height:64px;border-radius:50%;border:none;
+    background:var(--green);color:#fff;box-shadow:0 6px 18px rgba(0,0,0,.25);display:flex;align-items:center;justify-content:center;}
+  .btn-mic-flotante .ico{width:30px;height:30px;}
+  .btn-mic-flotante:active{transform:scale(.95);}
+  body.no-scroll .btn-mic-flotante{display:none;}
+  #dictarTodoOverlay .modal{max-width:440px;}
+  #dictarTodoOverlay .ejemplo{font-size:.82rem;color:var(--ink-soft);margin:0 0 10px;}
+  #dictarTodoOverlay .scan-actions button{min-height:52px;}
 
   /* ---------- pantallas completas (cierre, albaranes) ---------- */
   .screen{
@@ -976,6 +985,25 @@
     </div>
     <div class="sheet-actions">
       <button type="button" id="pagoAlbaranEditar" style="flex:1;">Editar albarán (importe, factura…)</button>
+    </div>
+  </div>
+</div>
+
+<!-- Micrófono de la pantalla principal: dictar cualquier cosa -->
+<button type="button" class="btn-mic-flotante" id="btnDictarTodo" aria-label="Dictar"><span data-icon="mic"></span></button>
+<div class="modal-overlay center-overlay" id="dictarTodoOverlay">
+  <div class="modal" role="dialog" aria-modal="true">
+    <h3 style="margin-right:0;">¿Qué anotamos?</h3>
+    <p class="ejemplo">Ej: ingreso de monedas de 1 €, 1 blister, Luciana · gastos extra Pepe 10 € · albarán de Viñals sin importe, no pagado</p>
+    <textarea id="dictarTodoTexto" class="dictar-texto" placeholder="Habla o escribe aquí"></textarea>
+    <div class="scan-status" id="dictarTodoEspera" style="display:none;"><span class="scan-spinner"></span><span>Entendiendo…</span></div>
+    <div class="scan-error" id="dictarTodoError" style="display:none;"></div>
+    <div class="scan-actions">
+      <button type="button" id="dictarTodoMic"><span data-icon="mic"></span>Hablar</button>
+      <button type="button" class="btn-primary" id="dictarTodoCargar">Anotar</button>
+    </div>
+    <div class="scan-actions" style="margin-top:8px;">
+      <button type="button" id="dictarTodoCerrar">Cancelar</button>
     </div>
   </div>
 </div>
@@ -2787,6 +2815,105 @@
     var importeEl = document.querySelector('#formFields [data-field="importe"]');
     var importe = parseFloat(String(d.importe || '').replace(',', '.'));
     if(importeEl && !isNaN(importe)) importeEl.value = importe;
+    // Cambio dictado ("monedas de 1 €, 1 blister"): se marca en la
+    // calculadora, que pone el importe y la info.
+    if(currentTipo === 'ingreso' && currentSubtipo === 'cambio' && d.cambio_modo){
+      var valor = parseFloat(String(d.cambio_valor || '').replace(',', '.'));
+      var lista = d.cambio_modo === 'billete' ? CAMBIO_BILLETES : CAMBIO_MONEDAS;
+      cambioState = { modo: d.cambio_modo, denom: null, subModo: null, cantidad: null };
+      if(lista.indexOf(valor) > -1){
+        cambioState.denom = valor;
+        if(d.cambio_modo === 'moneda' && (d.cambio_forma === 'sueltas' || d.cambio_forma === 'blister')) cambioState.subModo = d.cambio_forma;
+        var cant = parseInt(d.cambio_cantidad, 10);
+        if(cant > 0 && (d.cambio_modo === 'billete' || cambioState.subModo)) cambioState.cantidad = cant;
+      }
+      renderCambioCalculator();
+    }
+  }
+
+  // ---------- Micrófono de la pantalla principal (16/12/2026) ----------
+  // Se dicta cualquier cosa ("ingreso de monedas de 1 €, 1 blister,
+  // Luciana", "gastos extra Pepe 10 €"): el Apps Script dice qué es y se
+  // abre la hoja de ese tipo ya rellena. No se guarda sola: se revisa, se
+  // completa lo que falte y se toca Guardar.
+  (function(){
+    var ov = document.getElementById('dictarTodoOverlay');
+    var texto = document.getElementById('dictarTodoTexto');
+    var micBtn = document.getElementById('dictarTodoMic');
+    var btnCargar = document.getElementById('dictarTodoCargar');
+    if(SpeechRec) activarMicrofono(micBtn, texto);
+    else micBtn.style.display = 'none';
+    function cerrar(){
+      if(micBtn.pararMicrofono) micBtn.pararMicrofono();
+      ov.classList.remove('open');
+    }
+    document.getElementById('btnDictarTodo').addEventListener('click', function(){
+      texto.value = '';
+      document.getElementById('dictarTodoError').style.display = 'none';
+      document.getElementById('dictarTodoEspera').style.display = 'none';
+      btnCargar.disabled = false;
+      ov.classList.add('open');
+      // Empieza a escuchar sola; si no hay micrófono, se escribe.
+      if(SpeechRec) micBtn.click(); else texto.focus();
+    });
+    document.getElementById('dictarTodoCerrar').addEventListener('click', cerrar);
+    btnCargar.addEventListener('click', function(){
+      if(micBtn.pararMicrofono) micBtn.pararMicrofono();
+      var dicho = texto.value.trim();
+      if(!dicho){ toast('Dicta o escribe lo que quieres anotar'); return; }
+      var url = loadSheetUrl();
+      if(!hasValidSheetUrl(url)){ avisarErrorPorMail('la app no tiene configurada la conexión con el Sheet', 'Un dispositivo no tiene la dirección del Apps Script.'); return; }
+      btnCargar.disabled = true;
+      document.getElementById('dictarTodoEspera').style.display = 'flex';
+      var errEl = document.getElementById('dictarTodoError');
+      errEl.style.display = 'none';
+      fetch(url, {
+        method: 'POST',
+        headers: {'Content-Type':'text/plain;charset=utf-8'},
+        body: JSON.stringify({ accionDictarTodo: true, texto: dicho, fechaHoy: todayISO(), proveedores: proveedoresParaIA(),
+          responsables: RESPONSABLES_CONOCIDOS.filter(function(r){ return r !== 'Otros'; }), clientesEmpanadas: CLIENTES_EMPANADAS })
+      })
+      .then(function(resp){
+        return resp.json().then(function(parsed){
+          if(!resp.ok || !parsed || parsed.ok === false) throw new Error((parsed && parsed.error) || ('Error del servidor (' + resp.status + ')'));
+          return parsed;
+        });
+      })
+      .then(function(d){
+        if(['gasto', 'ingreso', 'egreso', 'empanadas'].indexOf(d.tipo) === -1) throw new Error('no sé si es un gasto, un ingreso, un retiro o empanadas: dilo otra vez');
+        cerrar();
+        abrirHojaDictada(d);
+      })
+      .catch(function(err){
+        errEl.style.display = 'block';
+        errEl.textContent = 'No lo entendí (' + (err.message || 'error') + ')';
+      })
+      .finally(function(){
+        btnCargar.disabled = false;
+        document.getElementById('dictarTodoEspera').style.display = 'none';
+      });
+    });
+  })();
+
+  function abrirHojaDictada(d){
+    var turno = d.turno === 'mediodia' || d.turno === 'noche' ? d.turno : turnoPorHora();
+    if(d.tipo === 'gasto'){
+      openModal(null, 'proveedores', turno);
+      // Proveedor escrito tal cual en la lista (también Extras, Varios…).
+      var nombre = normalizarNombreProveedor(d.proveedor);
+      var elegido = nombre ? PROVEEDORES_CONOCIDOS.filter(function(p){ return normalizarNombreProveedor(p) === nombre; })[0] : null;
+      aplicarDictado({
+        proveedor: d.proveedor,
+        proveedorElegido: elegido ? { proveedor: elegido, detalle: d.proveedor_detalle || '' } : null,
+        numero_factura: d.numero_factura, fecha: d.fecha,
+        importe_total: d.importe, importe_iva: d.importe_iva,
+        forma_pago: d.forma_pago, responsable: d.responsable, info: d.info
+      });
+    } else {
+      openModal(null, d.tipo, turno);
+      aplicarDictadoOtros(d);
+    }
+    toast('Revisa y toca Guardar');
   }
 
   function ponerResponsableDictado(resp){
@@ -4288,11 +4415,13 @@
     if(currentTipo === 'gasto' && esProveedorSinFactura(data.proveedor)){ data.factura = ''; data.iva = ''; }
     var importe = num(data.importe);
     // Albarán sin precio (Viñals Wine lo manda a 0 € y el importe llega en la
-    // factura): un gasto puede ir a 0 si se escribió 0 y se confirma.
-    var importeCero = currentTipo === 'gasto' && importe === 0 && String(data.importe || '').trim() !== '';
+    // factura): un gasto puede ir a 0 si se confirma. Desde el 16/12/2026
+    // (Luciana) también con el importe vacío: se guarda a 0 €.
+    var importeCero = currentTipo === 'gasto' && importe === 0;
+    if(importeCero) data.importe = 0;
     if(!importe && !importeCero){ toast('Ingresá un importe válido'); return; }
     if(importeCero && !importeCeroConfirmado){
-      preguntar('¿El albarán viene a 0 €? El importe llegará con la factura.', 'Sí, guardar a 0 €', 'No, pongo el importe', function(){
+      preguntar('¿El albarán va sin importe (0 €)? El importe llegará con la factura.', 'Sí, guardar a 0 €', 'No, pongo el importe', function(){
         importeCeroConfirmado = true;
         document.getElementById('modalGuardar').click();
       }, function(){

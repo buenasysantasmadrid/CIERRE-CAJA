@@ -107,6 +107,15 @@ function doPost(e) {
         .setMimeType(ContentService.MimeType.JSON);
     }
 
+    // Micrófono de la pantalla principal (16/12/2026): se dicta cualquier
+    // cosa y aquí se decide qué es (gasto, ingreso, retiro, empanadas) y sus
+    // campos. Tampoco guarda nada: la app abre la hoja rellena.
+    if (data.accionDictarTodo) {
+      return ContentService
+        .createTextOutput(JSON.stringify(dictarTodo_(data)))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
+
     // Leer uno o varios tickets de Glovo desde una foto (paso 3 del cierre).
     // Tampoco guarda nada: devuelve nº de pedido e importe de cada uno.
     if (data.accionEscanearGlovo) {
@@ -946,6 +955,13 @@ function doGet(e) {
   if (esClaude && parametros.errores) {
     return ContentService
       .createTextOutput(JSON.stringify(leerRegistroErrores_(parametros.desde)))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
+  // ?dictarPrueba=texto: probar el micrófono de la pantalla principal (no guarda nada).
+  if (esClaude && parametros.dictarPrueba) {
+    return ContentService
+      .createTextOutput(JSON.stringify(dictarTodo_({ texto: parametros.dictarPrueba, fechaHoy: Utilities.formatDate(new Date(), 'Europe/Madrid', 'yyyy-MM-dd'),
+        responsables: ['Yamila', 'Luciana', 'Clara', 'Jennifer', 'Shenay', 'Julio'], proveedores: ['Atlanta', 'Monbake', 'Frutapro', 'Viñals'], clientesEmpanadas: ['BAKEA', 'LOMBAY'] })))
       .setMimeType(ContentService.MimeType.JSON);
   }
   // ?verIndice=1: la pestaña "Archivos" del Índice y a qué planillas está
@@ -3635,6 +3651,71 @@ function dictarMovimiento_(data) {
     'Si un dato no se dijo, deja el campo vacío ("") en vez de inventarlo.\n\n' +
     'Dictado: """' + texto + '"""';
   return pedirJsonAClaude_([{ type: 'text', text: instrucciones }], ESQUEMA_DICTADO_MOVIMIENTO, 'low', MODELO_BARATO_);
+}
+
+// --- Micrófono de la pantalla principal (16/12/2026, Luciana) ---------------
+// "ingreso de monedas de 1 € 1 blister Luciana", "gastos extra Pepe 10 €"…
+// Decide qué es y saca los campos; lo que no se dijo queda vacío y se
+// completa a mano en la hoja que abre la app.
+var ESQUEMA_DICTADO_TODO = {
+  type: 'object',
+  properties: {
+    tipo: { type: 'string', enum: ['gasto', 'ingreso', 'egreso', 'empanadas', ''] },
+    turno: { type: 'string', enum: ['mediodia', 'noche', ''] },
+    proveedor: { type: 'string' },
+    proveedor_detalle: { type: 'string' },
+    numero_factura: { type: 'string' },
+    fecha: { type: 'string' },
+    importe_iva: { type: 'string' },
+    forma_pago: { type: 'string', enum: ['efectivo', 'tarjeta', 'no_pagado', 'transferencia', ''] },
+    subtipo: { type: 'string', enum: ['cambio', 'varios', 'empanadas_ing', 'empleados', 'cajita', 'nominas', ''] },
+    pagado: { type: 'string', enum: ['si', 'no', ''] },
+    cliente: { type: 'string' },
+    cambio_modo: { type: 'string', enum: ['billete', 'moneda', ''] },
+    cambio_valor: { type: 'string' },
+    cambio_forma: { type: 'string', enum: ['sueltas', 'blister', ''] },
+    cambio_cantidad: { type: 'string' },
+    importe: { type: 'string' },
+    responsable: { type: 'string' },
+    info: { type: 'string' }
+  },
+  required: ['tipo', 'turno', 'proveedor', 'proveedor_detalle', 'numero_factura', 'fecha', 'importe_iva', 'forma_pago',
+    'subtipo', 'pagado', 'cliente', 'cambio_modo', 'cambio_valor', 'cambio_forma', 'cambio_cantidad', 'importe', 'responsable', 'info'],
+  additionalProperties: false
+};
+
+function dictarTodo_(data) {
+  var texto = String(data.texto || '').trim();
+  if (!texto) return { ok: false, error: 'No llegó el texto' };
+  var instrucciones =
+    'En la caja de un restaurante alguien dictó por voz algo para anotar. Hoy es ' + (data.fechaHoy || '') + ' (YYYY-MM-DD).\n' +
+    'Empleados: ' + (data.responsables || []).join(', ') + '.\n' +
+    'Proveedores de la lista:\n' + (data.proveedores || []).join('\n') + '\n' +
+    'Además hay estos proveedores genéricos: Extras (cuando dice "extra" o "extras"), Varios (otro proveedor que no está en la lista), ' +
+    'Super (un supermercado: Carrefour, Dia, Lidl…) y Servicios (luz, agua, teléfono, internet…).\n' +
+    'Clientes de empanadas: ' + (data.clientesEmpanadas || []).join(', ') + '.\n\n' +
+    'Extrae:\n' +
+    '- tipo: gasto (un pago a un proveedor, una factura, un albarán, un gasto, un extra), ingreso (entra dinero a la caja: cambio, monedas, sencillo, dinero que pone alguien), ' +
+    'egreso (se saca dinero de la caja: retiro, para el banco, para el sobrecito, nóminas) o empanadas (venta de empanadas a un cliente). Si no se entiende, vacío.\n' +
+    '- turno: mediodia o noche solo si se dijo; si no, vacío.\n' +
+    'Solo si es un gasto:\n' +
+    '- proveedor: exactamente como en la lista (sin lo que va entre paréntesis) o uno de los genéricos (Extras, Varios, Super, Servicios).\n' +
+    '- proveedor_detalle: si el proveedor es Varios, Super o Servicios, el nombre real que se dijo; si no, vacío.\n' +
+    '- numero_factura, fecha (YYYY-MM-DD; "hoy", "ayer"… a partir de hoy), importe_iva (euros, no porcentaje).\n' +
+    '- forma_pago: efectivo, tarjeta, no_pagado o transferencia, solo si se dijo. Si no se dijo y el proveedor es Extras, efectivo.\n' +
+    'Solo si es ingreso o retiro:\n' +
+    '- subtipo: ingreso → cambio (entra cambio: monedas, blister, billetes chicos), empanadas_ing (pago de empanadas), empleados (dinero que pone un empleado), cajita (sale del sobrecito o cajita) o varios. ' +
+    'Retiro → cajita (va al sobrecito o cajita), nominas (nóminas o sueldos) o varios.\n' +
+    '- Si es cambio: cambio_modo billete o moneda; cambio_valor el valor de cada billete o moneda en euros (20, 10, 5, 2, 1, 0.5, 0.2, 0.1; "50 céntimos" = 0.5); ' +
+    'cambio_forma sueltas o blister (solo monedas); cambio_cantidad cuántos billetes, monedas o blister. Lo que no se dijo, vacío.\n' +
+    'Solo si son empanadas: pagado (si / no) y cliente (como en la lista si coincide).\n' +
+    'Para todos:\n' +
+    '- importe: importe total en euros (punto decimal, sin símbolo, ej. 10.50). En el cambio, solo si se dijo el total.\n' +
+    '- responsable: SOLO si el nombre es uno de los empleados (escrito como en la lista). Otro nombre de persona va en info.\n' +
+    '- info: para quién o para qué es, detalles, otros nombres que se dijeron (ej. "Pepe"). Sin repetir el importe ni lo que ya va en otro campo.\n' +
+    'El texto viene de un reconocimiento de voz y puede tener errores. Si un dato no se dijo, deja el campo vacío ("") en vez de inventarlo.\n\n' +
+    'Dictado: """' + texto + '"""';
+  return pedirJsonAClaude_([{ type: 'text', text: instrucciones }], ESQUEMA_DICTADO_TODO, 'low', MODELO_BARATO_);
 }
 
 // Llama a Claude con el contenido dado y devuelve el JSON que pide el
