@@ -7729,6 +7729,57 @@
     return lista.length ? lista[lista.length - 1] : null;
   }
 
+  // ---------- Botón "atrás" del móvil (16/12/2026, Luciana) ----------
+  // Antes, "atrás" cerraba la app aunque hubiera una hoja o pantalla
+  // abierta. Ahora, mientras haya algo abierto, hay un paso de más en el
+  // historial: "atrás" cierra lo que está más arriba (como su botón X).
+  // Las preguntas que hay que contestar (Sí/No, Comparativa, aviso del TPV,
+  // ¿es la factura de este ticket?, escáner) no se cierran con "atrás".
+  (function(){
+    var CAPAS = '.modal-overlay.open, .screen.open, .tickets-overlay, .escaner-overlay';
+    var hayPaso = false, ignorarVuelta = false;
+    function capasAbiertas(){
+      return Array.prototype.slice.call(document.querySelectorAll(CAPAS))
+        .map(function(el, i){ return { el: el, z: parseInt(getComputedStyle(el).zIndex, 10) || 0, i: i }; })
+        .sort(function(a, b){ return a.z - b.z || a.i - b.i; })
+        .map(function(x){ return x.el; });
+    }
+    // El botón que cierra esa capa, o null si hay que contestarla.
+    function botonCerrar(el){
+      if(el.id === 'dictarTodoOverlay') return document.getElementById('dictarTodoCerrar');
+      if(el.classList.contains('tickets-overlay')) return el.querySelector('[data-tf="no"]');
+      if(el.classList.contains('escaner-overlay')) return null;
+      return el.querySelector('.x-btn[aria-label="Cerrar"], .x-btn[aria-label="Volver"]');
+    }
+    function revisar(){
+      var hay = capasAbiertas().length > 0;
+      if(hay && !hayPaso){
+        history.pushState({ capaCaja: true }, '');
+        hayPaso = true;
+      } else if(!hay && hayPaso && !ignorarVuelta){
+        // Se cerró con su botón: se quita el paso de más.
+        ignorarVuelta = true;
+        hayPaso = false;
+        history.back();
+      }
+    }
+    window.addEventListener('popstate', function(){
+      if(ignorarVuelta){ ignorarVuelta = false; return; }
+      hayPaso = false;
+      var capas = capasAbiertas();
+      var arriba = capas[capas.length - 1];
+      var btn = arriba && botonCerrar(arriba);
+      if(btn) btn.click();
+      setTimeout(revisar, 0);
+    });
+    var pendiente = false;
+    new MutationObserver(function(){
+      if(pendiente) return;
+      pendiente = true;
+      setTimeout(function(){ pendiente = false; revisar(); }, 50);
+    }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
+  })();
+
   // ---------- init ----------
   function init(){
     loadNegocio();
