@@ -77,10 +77,25 @@ function idDeUrlDrive_(url) {
 // cortaba: PENDIENTES se quedó sin actualizar desde el 09/12 00:30 (seguía
 // diciendo que faltaba la factura de Pollería, que llegó el 09/12). Ahora en
 // dos ejecuciones: primero lo del banco y después, en otra, la pestaña.
+// 16/12/2026, Luciana: la pestaña PENDIENTES se quita (ya están FIN DE MES e
+// INFORME MES). Cada 2 horas sigue lo del banco: marcar pagadas, tarjetas a
+// Contabilidad y plegar meses. La pestaña ya no se escribe.
 function actualizarPendientes() {
   try { trabajosBancoPendientes_(); } catch (e) { Logger.log('Banco: ' + e); }
-  pedirActualizarPendientes_('escribirPendientesAhora');
-  return { ok: true, pestanaEnSegundoPaso: true };
+  return { ok: true };
+}
+// Quita la pestaña PENDIENTES de ALBARANES de los años dados y los activadores
+// que la rehacían. GET ?quitarPendientes=2026,2027&claveClaude=…
+function quitarPestanaPendientes_(anios) {
+  var hechas = [];
+  ['escribirPendientesAhora', 'escribirPendientesAnioAnterior', 'actualizarPendientesAMano1', 'actualizarPendientesAMano2'].forEach(borrarActivador_);
+  anios.forEach(function (anio) {
+    var id = buscarEnIndice_('ALBARANES', String(anio));
+    if (!id) return;
+    var ss = SpreadsheetApp.openById(id), h = ss.getSheetByName(PENDIENTES_PESTANA_);
+    if (h && ss.getSheets().length > 1) { ss.deleteSheet(h); hechas.push(String(anio)); }
+  });
+  return { ok: true, quitadas: hechas };
 }
 function escribirPendientesAhora() {
   borrarActivador_('escribirPendientesAhora');

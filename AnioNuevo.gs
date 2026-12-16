@@ -73,9 +73,7 @@ function comprobarAnioNuevo_(desde, hasta) {
       });
     });
     if (gastosCaja && !n) throw new Error('la caja tiene ' + gastosCaja + ' gastos esos días y en Albaranes no hay ninguna fila de esas fechas');
-    var pend = ss.getSheetByName('PENDIENTES');
-    if (!pend) problemas.push('Albaranes ' + anio + ': no tiene pestaña PENDIENTES');
-    return n + ' filas de esos días' + (pend ? ', PENDIENTES existe' : '');
+    return n + ' filas de esos días';
   });
 
   // 4) Glovo y Comparativa del año (que existan).

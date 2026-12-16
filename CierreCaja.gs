@@ -964,6 +964,10 @@ function doGet(e) {
       .createTextOutput(JSON.stringify(leerRegistroErrores_(parametros.desde)))
       .setMimeType(ContentService.MimeType.JSON);
   }
+  // ?quitarPendientes=2026,2027: quita la pestaña PENDIENTES de ALBARANES (16/12/2026, Luciana).
+  if (esClaude && parametros.quitarPendientes) {
+    return ContentService.createTextOutput(JSON.stringify(quitarPestanaPendientes_(String(parametros.quitarPendientes).split(',')))).setMimeType(ContentService.MimeType.JSON);
+  }
   // ?anioNuevo=1&desde=&hasta=: comprobación del cambio de año (AnioNuevo.gs), solo lee.
   if (esClaude && parametros.anioNuevo) {
     return ContentService.createTextOutput(JSON.stringify(comprobarAnioNuevo_(String(parametros.desde || ''), String(parametros.hasta || '')))).setMimeType(ContentService.MimeType.JSON);
